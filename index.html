@@ -10,7 +10,7 @@
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
-    <script type="module" src="js/viewer.js?v=5"></script>
+    <script type="module" src="js/viewer.js?v=6"></script>
 </head>
 <body>
     <header class="app-header">
@@ -123,9 +123,9 @@
                     <div id="origin-control" hidden>
                         <label for="origin">Herkomst van de toe te passen grond</label>
                         <select id="origin">
-                            <option value="unknown">Onbekend</option>
-                            <option value="inside">Binnen het aangewezen bodembeheergebied</option>
+                            <option value="inside" selected>Binnen het aangewezen bodembeheergebied</option>
                             <option value="outside">Buiten het aangewezen bodembeheergebied</option>
+                            <option value="unknown">Onbekend</option>
                         </select>
                     </div>
                     <div id="transition-values" aria-live="polite"></div>

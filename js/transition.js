@@ -15,7 +15,7 @@ export const transitions = {
 };
 
 export const transitionColors = {
-    'Eerdere kaart in overgangsoverzicht': '#b0becb',
+    'Beleidskaart 2015-2026': '#b0becb',
     'Vastgesteld · ingangsdatum kaart open': '#edb861',
     'Nieuwe kaart in werking': '#66af93',
 };
@@ -32,8 +32,8 @@ export function transitionStatus(code, today = localDate.format(new Date())) {
                 (record.cardEffective ? 'Kaart treedt in werking op ' + dateText(record.cardEffective) + '.' :
                     'Ingangsdatum van de kaart nog te bevestigen.') };
     }
-    return { record, state: 'earlier', label: 'Eerdere kaart in overgangsoverzicht',
-        text: 'Eerdere kaart in dit overgangsoverzicht. Overstap op de nieuwe kaart nog niet geregistreerd.' };
+    return { record, state: 'earlier', label: 'Beleidskaart 2015-2026',
+        text: 'Overstap op de nieuwe kaart nog niet geregistreerd.' };
 }
 
 function dateText(iso) {

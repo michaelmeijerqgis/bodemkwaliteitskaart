@@ -1,6 +1,6 @@
 import { FeatureIndex } from './geo.js';
 import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
-import { maatwerkStatus, transitionColors, transitionStatus } from './transition.js?v=5';
+import { maatwerkStatus, transitionColors, transitionStatus } from './transition.js?v=6';
 import { referenceMaps, signalSources } from './references.js?v=4';
 
 const element = id => document.getElementById(id);
@@ -376,7 +376,7 @@ function pointOf({ latlng }) {
 }
 
 function addEarlierValues(container, hits) {
-    container.append(make('h3', 'Eerdere kaart'));
+    container.append(make('h3', 'Beleidskaart 2015-2026'));
     if (!hits.length) {
         container.append(make('p', 'Geen vlak gevonden in de eerdere kaart.'));
         return;
@@ -402,6 +402,47 @@ function addEarlierValues(container, hits) {
         container.append(table);
     }
     container.append(make('p', 'Bodemlagen volgens de eerdere bronkaart. Raadpleeg de lokale nota voor diepte en voorwaarden.'));
+}
+
+function cardValues(hits, field) {
+    return [...new Set(hits.map(({ properties }) => properties[field]).filter(Boolean))].join(' / ');
+}
+
+function addNewValues(container, state) {
+    const depth = depthSelect.value;
+    const sourceIsLocal = origin.value === 'inside';
+    const kind = sourceIsLocal ? 'maatwerk' : 'landelijk uitgangspunt';
+    container.append(make('h3', 'Nieuwe kaart · ' + kind));
+    if (!state.application) {
+        container.append(make('p', state.applicationError ? 'Nieuwe kaartwaarden konden niet worden opgehaald.' : 'Nieuwe kaartwaarden laden…'));
+        return;
+    }
+    if (!state.application.length && !state.excavation.length) {
+        container.append(make('p', 'Geen kaartwaarden gevonden op dit punt.'));
+        return;
+    }
+
+    const rows = [
+        ['Bodemlaag', depths[depth]],
+        ['Ontgravingsklasse', cardValues(state.excavation, 'Ontgr' + depth)],
+        ['Toepassingsklasse', cardValues(state.application, 'Toepas' + depth)],
+        ['Ontvangende bodemkwaliteit', cardValues(state.application, 'Ontvang' + depth)],
+        ['Bodemfunctieklasse', cardValues(state.application, 'bfk')],
+        ['Bodemzone', cardValues(state.application, 'ZONE_BG') || cardValues(state.excavation, 'ZONE_BG')],
+    ];
+    const table = make('table', '', 'policy-table');
+    const body = table.createTBody();
+    for (const [label, value] of rows) {
+        const row = body.insertRow();
+        const heading = make('th', label);
+        heading.scope = 'row';
+        row.append(heading);
+        row.insertCell().textContent = value || '—';
+    }
+    container.append(table);
+    if (sourceIsLocal) {
+        container.append(make('p', 'Controleer bij toepassing de ingangsdatum en voorwaarden van het maatwerk.'));
+    }
 }
 
 function renderTransition() {
@@ -435,29 +476,12 @@ function renderTransition() {
             transitionSummary.append(link);
         }
     }
-    if (state.earlier) addEarlierValues(transitionValues, state.earlier);
-    else transitionValues.append(make('p', state.earlierError ? 'Eerdere kaartwaarden konden niet worden opgehaald.' : 'Eerdere kaartwaarden laden…'));
-
     if (status.record) {
-        const depth = depthSelect.value;
-        const sourceIsLocal = origin.value === 'inside';
-        const kind = sourceIsLocal ? 'maatwerk' : 'landelijk uitgangspunt';
-        transitionValues.append(make('h3', 'Nieuwe kaart · ' + kind));
-        transitionValues.append(make('p', depths[depth]));
-        if (state.application) {
-            const classes = [...new Set(state.application.map(({ properties }) => properties['Toepas' + depth]))].filter(Boolean);
-            transitionValues.append(make('p', classes.length ? 'Toepassingsklasse op de kaart: ' + classes.join(' / ') :
-                'Geen toepassingsklasse gevonden op dit punt.'));
-            const excavation = [...new Set(state.excavation?.map(({ properties }) => properties['Ontgr' + depth]))].filter(Boolean);
-            if (excavation.length) transitionValues.append(make('p', 'Ontgravingsklasse op de nieuwe kaart: ' + excavation.join(' / ')));
-        } else {
-            transitionValues.append(make('p', state.applicationError ? 'Nieuwe kaartwaarden konden niet worden opgehaald.' : 'Nieuwe kaartwaarden laden…'));
-        }
-        if (sourceIsLocal) {
-            transitionValues.append(make('p', 'De maatwerkklasse is bruikbaar zodra de regel in werking is en de partij en toepassing aan de voorwaarden voldoen.'));
-        } else if (origin.value === 'unknown') {
-            transitionValues.append(make('p', 'Bij onbekende herkomst toont de viewer het landelijke uitgangspunt.'));
-        }
+        addNewValues(transitionValues, state);
+    } else if (state.earlier) {
+        addEarlierValues(transitionValues, state.earlier);
+    } else {
+        transitionValues.append(make('p', state.earlierError ? 'Eerdere kaartwaarden konden niet worden opgehaald.' : 'Eerdere kaartwaarden laden…'));
     }
     transitionValues.append(make('p', 'Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan. Dit gebruik is niet op de kaart ingetekend.', 'policy-warning'));
 }
@@ -505,8 +529,10 @@ async function locatePolicy(state) {
         if (matches.length !== 1) {
             state.boundaryState = matches.length ? 'ambiguous' : 'outside';
             renderTransition();
+            renderLocation();
             return;
         }
+        state.boundaryState = 'ready';
         state.municipality = matches[0].properties;
         state.status = transitionStatus(state.municipality.code);
         renderTransition();
@@ -515,10 +541,15 @@ async function locatePolicy(state) {
         console.error(error);
         state.boundaryState = 'error';
         renderTransition();
+        renderLocation();
         return;
     }
 
-    updateApplication(state);
+    renderLocation();
+    if (state.status.record) {
+        await updateApplication(state);
+        return;
+    }
     try {
         const earlier = await areaData('functie');
         state.earlier = earlier.index.at(point);
@@ -546,9 +577,10 @@ function renderLocation() {
     const coordinates = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
     element('location-label').textContent = name ?? coordinates;
     panel.replaceChildren();
-    if (!policyData) {
+    const showSelectedLayer = activeLocation.boundaryState !== 'loading' && !activeLocation.status?.record;
+    if (showSelectedLayer && !policyData) {
         panel.append(make('p', 'De geselecteerde beleidskaart is nog niet beschikbaar.'));
-    } else {
+    } else if (showSelectedLayer) {
         const matches = policyData.index.at(point);
         if (!matches.length) panel.append(make('p', 'Geen kaartvlak gevonden in de geselecteerde beleidskaart.'));
         if (matches.length > 1) panel.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
