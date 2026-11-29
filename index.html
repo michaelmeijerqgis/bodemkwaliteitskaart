@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="nl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bodemkwaliteitskaart Noord-Holland Noord · testviewer</title>
+    <link rel="stylesheet" href="css/leaflet.css">
+    <link rel="stylesheet" href="css/leaflet-measure.css">
+    <link rel="stylesheet" href="css/viewer.css">
+    <script src="js/leaflet.js" defer></script>
+    <script src="js/leaflet-measure.js" defer></script>
+    <script src="data/layers.js" defer></script>
+    <script src="js/viewer.js" defer></script>
+</head>
+<body>
+    <main>
+        <aside class="panel" aria-label="Kaartinstellingen">
+            <h1>Bodemkwaliteitskaart</h1>
+            <p class="subtitle">Noord-Holland Noord · testviewer</p>
+            <label for="layer">Kaartlaag</label>
+            <select id="layer">
+                <option value="zones">Zones en ontgraving</option>
+                <option value="functie">Bodemfunctieklasse</option>
+                <option value="functie-nieuw">Bodemfunctieklasse (nieuw)</option>
+            </select>
+            <p id="layer-status" role="status"></p>
+            <button id="retry" type="button" hidden>Opnieuw laden</button>
+
+            <form id="address-search" role="search">
+                <label for="address">Adres of plaats</label>
+                <div class="search-input">
+                    <input id="address" type="search" placeholder="Bijv. Hoorn" required>
+                    <button type="submit">Zoek</button>
+                </div>
+                <p id="search-status" role="status"></p>
+                <ul id="search-results"></ul>
+            </form>
+
+            <details open>
+                <summary>Legenda</summary>
+                <ul id="legend"></ul>
+            </details>
+        </aside>
+        <div id="map" aria-label="Kaart van Noord-Holland Noord"></div>
+    </main>
+</body>
+</html>
