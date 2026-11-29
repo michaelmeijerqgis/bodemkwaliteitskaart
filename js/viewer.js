@@ -1,6 +1,6 @@
 import { FeatureIndex } from './geo.js';
-import { depths, excavationNotes, regionBounds, themes } from './policy.js';
-import { referenceMaps, signalSources } from './references.js';
+import { depths, excavationNotes, regionBounds, themes } from './policy.js?v=3';
+import { referenceMaps, signalSources } from './references.js?v=3';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -54,19 +54,23 @@ basemapSelect.addEventListener('change', changeBasemap);
 changeBasemap();
 
 const dataCache = new Map();
-function loadData(key, files) {
+async function fetchLayer(files, signal) {
+    const features = [];
+    for (const file of files) {
+        const response = await fetch(`data/${file}`, { signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status} voor ${file}`);
+        const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+        const collection = await new Response(stream).json();
+        for (const feature of collection.features) features.push(feature);
+    }
+    signal?.throwIfAborted();
+    return { features, index: new FeatureIndex(features) };
+}
+
+function loadData(key, files, signal) {
+    if (signal) return fetchLayer(files, signal);
     if (!dataCache.has(key)) {
-        const request = (async () => {
-            const features = [];
-            for (const file of files) {
-                const response = await fetch(`data/${file}`);
-                if (!response.ok) throw new Error(`HTTP ${response.status} voor ${file}`);
-                const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-                const collection = await new Response(stream).json();
-                for (const feature of collection.features) features.push(feature);
-            }
-            return { features, index: new FeatureIndex(features) };
-        })().catch(error => {
+        const request = fetchLayer(files).catch(error => {
             dataCache.delete(key);
             throw error;
         });
@@ -83,6 +87,7 @@ const legend = element('legend');
 const retry = element('retry');
 let activePolicy;
 let currentPolicyRequest;
+let policyController;
 let policyData;
 let signalControls = [];
 let activeLocation;
@@ -95,7 +100,8 @@ function selectedTheme() {
 }
 
 function themeField() {
-    return selectedTheme().field ?? `Ontgr${depthSelect.value}`;
+    const theme = selectedTheme();
+    return theme.field ?? `${theme.depthField}${depthSelect.value}`;
 }
 
 function stylePolicy({ properties }) {
@@ -143,13 +149,17 @@ function renderPolicy() {
 
 async function changePolicy() {
     const theme = selectedTheme();
+    policyController?.abort();
+    policyController = theme.large ? new AbortController() : undefined;
     const request = Symbol();
     currentPolicyRequest = request;
     activePolicy?.remove();
     activePolicy = undefined;
     policyData = undefined;
     retry.hidden = true;
-    element('depth-control').hidden = layerSelect.value !== 'ontgraving' && !referenceMaps.length;
+    element('depth-control').hidden = !theme.depthField && !referenceMaps.length;
+    element('policy-note').textContent = theme.note ??
+        'Kaartbeeld uit de QGIS-export. Controleer bij grondverzet de vastgestelde kaart en lokale regels.';
     renderLegend();
     renderLocation();
     if (location.protocol === 'file:' || typeof DecompressionStream !== 'function') {
@@ -158,7 +168,7 @@ async function changePolicy() {
     }
     layerStatus.textContent = 'Beleidskaart laden…';
     try {
-        const data = await loadData(theme.source, kaartbestanden[theme.source]);
+        const data = await loadData(theme.source, kaartbestanden[theme.source], policyController?.signal);
         if (currentPolicyRequest !== request) return;
         policyData = data;
         activePolicy = L.geoJSON(theme.minZoom ? null : data.features, {
@@ -301,10 +311,11 @@ function renderLocation() {
         for (const { properties } of matches) {
             const list = make('dl');
             addField(list, 'Bodemzone', properties.ZONE_BG);
-            if (layerSelect.value === 'ontgraving') {
+            const theme = selectedTheme();
+            if (theme.depthField) {
                 const depth = depthSelect.value;
                 addField(list, 'Bodemlaag', depths[depth]);
-                addField(list, 'Ontgravingsklasse volgens de export', properties[`Ontgr${depth}`]);
+                addField(list, theme.detail ?? 'Ontgravingsklasse volgens de export', properties[themeField()]);
                 addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
             }
             addField(list, 'Bodemfunctieklasse', properties.bfk ?? properties.BFK);

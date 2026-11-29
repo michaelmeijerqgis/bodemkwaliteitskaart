@@ -6,13 +6,17 @@ export const depths = {
     OG: 'Ondergrond · 1,0–2,0 m-mv',
 };
 
-export const excavationColors = {
-    'Industrie (partijkeuring noodzakelijk)': '#a77bd4',
+const applicationColors = {
     Industrie: '#d68ac8',
     Wonen: '#efbf67',
     'Landbouw/natuur': '#75bd95',
     Uitgesloten: '#cdd3d3',
     Water: '#8bb9e9',
+};
+
+export const excavationColors = {
+    'Industrie (partijkeuring noodzakelijk)': '#a77bd4',
+    ...applicationColors,
 };
 
 const functionColors = {
@@ -23,7 +27,23 @@ const functionColors = {
 };
 
 export const themes = {
-    ontgraving: { source: 'zones', colors: excavationColors },
+    ontgraving: { source: 'zones', depthField: 'Ontgr', colors: excavationColors },
+    'toepassing-generiek': {
+        source: 'toepassing-generiek',
+        depthField: 'Toepas',
+        colors: applicationColors,
+        large: true,
+        detail: 'Toepassingseis generiek',
+        note: 'Generieke kaart, ook voor grond van buiten de regio. Raadpleeg de geldende regels en eventuele aanvullende voorwaarden.',
+    },
+    'toepassing-maatwerk': {
+        source: 'toepassing-maatwerk',
+        depthField: 'Toepas',
+        colors: applicationColors,
+        large: true,
+        detail: 'Toepassingseis maatwerk',
+        note: 'Maatwerk voor grond van binnen de regio. Controleer de herkomst en de voorwaarden van het geldende gemeentelijke maatwerk.',
+    },
     zones: {
         source: 'zones',
         field: 'ZONE_BG',
@@ -40,7 +60,7 @@ export const themes = {
             Water: '#8bb9e9',
         },
     },
-    'functie-nieuw': { source: 'functie-nieuw', field: 'bfk', colors: { ...functionColors, Onbekend: '#ffffff' }, minZoom: 11 },
+    'functie-nieuw': { source: 'functie-nieuw', field: 'bfk', colors: { ...functionColors, Onbekend: '#ffffff' }, minZoom: 11, large: true },
     functie: { source: 'functie', field: 'BFK', colors: { ...functionColors, Overig: '#ffffff' } },
 };
 
