@@ -1,11 +1,14 @@
-import { transitionColors } from './transition.js';
-
 export const regionBounds = [[52.49, 4.54], [53.24, 5.43]];
 
 export const depths = {
     BG: 'Bovengrond · 0–0,5 m-mv',
     TL: 'Tussenlaag · 0,5–1,0 m-mv',
     OG: 'Ondergrond · 1,0–2,0 m-mv',
+};
+
+export const earlierDepths = {
+    BG: 'Bovengrond (oude kaart)',
+    OG: 'Ondergrond (oude kaart)',
 };
 
 const applicationColors = {
@@ -28,11 +31,38 @@ const functionColors = {
     Water: '#8bb9e9',
 };
 
+const earlierColors = {
+    ...applicationColors,
+    'Wonen · bijzondere voorwaarden': '#df9e3c',
+    'Industrie · bijzondere voorwaarden': '#a77bd4',
+    'Landbouw/natuur · bijzondere voorwaarden': '#519878',
+    'Uitgezonderd': '#9eaeb2',
+    'Niet toepasbaar': '#b87b78',
+};
+
+export function earlierClass(value) {
+    const text = value?.trim();
+    if (!text) return 'Onbekend';
+    if (text.startsWith('Uitgesloten')) return 'Uitgesloten';
+    if (text.startsWith('Uitgezonderd')) return 'Uitgezonderd';
+    if (text.startsWith('Niet toepasbaar')) return 'Niet toepasbaar';
+    for (const name of ['Industrie', 'Wonen', 'Landbouw/natuur']) {
+        if (text === name) return name;
+        if (text.includes(name)) return name + ' · bijzondere voorwaarden';
+    }
+    return text;
+}
+
 export const themes = {
-    overgang: {
-        source: 'gemeenten',
-        colors: transitionColors,
-        note: 'Klik op een locatie voor de kaartstatus en de toepassingseisen uit de eerdere of nieuwe kaart.',
+    'toepassing-oud': {
+        source: 'functie', depthFields: { BG: 'NOTA_TBG', OG: 'NOTA_TOG' },
+        earlier: true, colors: earlierColors, detail: 'Toepassing volgens de oude nota',
+        note: 'Oude toepassingskaart. Klik op een vlak voor de bronwaarde en eventuele bijzonderheden.',
+    },
+    'ontgraving-oud': {
+        source: 'functie', depthFields: { BG: 'BKK_OBG', OG: 'BKK_OOG' },
+        earlier: true, colors: earlierColors, detail: 'Ontgravingsklasse oude kaart',
+        note: 'Oude ontgravingskaart. Klik op een vlak voor de bronwaarde en eventuele bijzonderheden.',
     },
     ontgraving: { source: 'zones', depthField: 'Ontgr', colors: excavationColors },
     'toepassing-maatwerk': {
@@ -43,22 +73,6 @@ export const themes = {
         detail: 'Toepassingseis maatwerk',
         note: 'Nieuw maatwerkkaartbeeld. Controleer bij een locatie de ingangsdatum en of de herkomst en toepassing aan de lokale voorwaarden voldoen.',
     },
-    zones: {
-        source: 'zones',
-        field: 'ZONE_BG',
-        colors: {
-            '1. Wonen voor 1900': '#d5b43c',
-            '2. Wonen Alkmaar 1900-1930': '#81d7c2',
-            '3. Wonen voor 1955': '#79e245',
-            '4. Bebouwing voor 1980 en kleine kernen': '#9969e1',
-            '5. Alkmaar bedrijfsterreinen 1900-1970': '#d5609c',
-            '6. Oostoever en civiel havengebied (Den Helder)': '#d4851d',
-            '7. Nieuw Haventerrein Den Helder': '#d47471',
-            '8. Buitengebied en recente bebouwing': '#d5ef11',
-            '9. Uitgesloten': '#73bcd9',
-            Water: '#8bb9e9',
-        },
-    },
     'functie-nieuw': { source: 'functie-nieuw', field: 'bfk', colors: { ...functionColors, Onbekend: '#ffffff' }, minZoom: 11, large: true },
     functie: { source: 'functie', field: 'BFK', colors: { ...functionColors, Overig: '#ffffff' } },
 };
@@ -67,6 +81,5 @@ export const excavationNotes = {
     1: 'Voor het oude woongebied gelden voorwaarden voor hergebruik en keuring. Raadpleeg paragraaf 4.2 van de Handreiking bodembeheer.',
     2: 'Voor het oude woongebied gelden voorwaarden voor hergebruik en keuring. Raadpleeg paragraaf 4.2 van de Handreiking bodembeheer.',
     3: 'Voor het oude woongebied gelden voorwaarden voor hergebruik en keuring. Raadpleeg paragraaf 4.2 van de Handreiking bodembeheer.',
-    8: 'Voormalige agrarische percelen en Bangert-Oosterpolder vragen een aparte controle op OCB’s. De testkaart bevat hiervoor geen afzonderlijke beleidsbegrenzing.',
     9: 'Deze locatie valt in een uitgesloten zone. Raadpleeg de bronkaart en het vooronderzoek.',
 };

@@ -16,7 +16,7 @@ export const transitions = {
 
 export const transitionColors = {
     'Eerdere kaart in overgangsoverzicht': '#b0becb',
-    'Overname gemeld · ingangsdatum kaart open': '#edb861',
+    'Vastgesteld · ingangsdatum kaart open': '#edb861',
     'Nieuwe kaart in werking': '#66af93',
 };
 
@@ -27,8 +27,8 @@ export function transitionStatus(code, today = localDate.format(new Date())) {
             text: 'Nieuwe kaart in werking sinds ' + dateText(record.cardEffective) + '.' };
     }
     if (record?.adopted) {
-        return { record, state: 'pending', label: 'Overname gemeld · ingangsdatum kaart open',
-            text: 'Overname nieuwe kaart gemeld op ' + dateText(record.adopted) + '. ' +
+        return { record, state: 'pending', label: 'Vastgesteld · ingangsdatum kaart open',
+            text: 'Nieuwe bodemkwaliteitskaart en bodemfunctieklassenkaart vastgesteld op ' + dateText(record.adopted) + '. ' +
                 (record.cardEffective ? 'Kaart treedt in werking op ' + dateText(record.cardEffective) + '.' :
                     'Ingangsdatum van de kaart nog te bevestigen.') };
     }

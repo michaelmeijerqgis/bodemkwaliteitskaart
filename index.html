@@ -6,11 +6,11 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=4.1">
+    <link rel="stylesheet" href="css/viewer.css?v=5">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
-    <script type="module" src="js/viewer.js?v=4"></script>
+    <script type="module" src="js/viewer.js?v=5"></script>
 </head>
 <body>
     <header class="app-header">
@@ -38,15 +38,24 @@
             </form>
 
             <section class="settings">
+                <label class="signal-choice" for="transition-overlay">
+                    <input id="transition-overlay" type="checkbox" aria-describedby="transition-description">
+                    Overgangsrecht locaties
+                </label>
+                <p id="transition-description" class="help">Toont de kaartstatus per gemeente.</p>
+                <p id="transition-status" class="status" role="status"></p>
+            </section>
+
+            <section class="settings">
                 <h2>Beleidskaart</h2>
                 <label for="layer">Kaartlaag</label>
                 <select id="layer">
-                    <option value="overgang">Overgang per gemeente</option>
-                    <option value="ontgraving">Ontgraving · nieuw kaartbeeld</option>
-                    <option value="toepassing-maatwerk">Toepassing · nieuw maatwerkkaartbeeld</option>
-                    <option value="zones">Bodemkwaliteitszones</option>
-                    <option value="functie-nieuw">Bodemfunctieklasse (nieuwe kaart)</option>
-                    <option value="functie">Bodemfunctieklasse (eerdere kaart)</option>
+                    <option value="toepassing-oud">Toepassing (oud beleid 2015-2026)</option>
+                    <option value="toepassing-maatwerk">Toepassing (Nieuw beleid)</option>
+                    <option value="ontgraving-oud">Ontgraving (oud beleid 2015-2026)</option>
+                    <option value="ontgraving">Ontgraving (Nieuw beleid)</option>
+                    <option value="functie">Bodemfunctieklasse (oud beleid 2015-2026)</option>
+                    <option value="functie-nieuw">Bodemfunctieklasse (Nieuw beleid)</option>
                 </select>
                 <div id="depth-control">
                     <label for="depth">Bodemlaag</label>
@@ -62,6 +71,15 @@
                 <label class="range-label" for="opacity">Transparantie <output id="opacity-value" for="opacity">40%</output></label>
                 <input id="opacity" type="range" min="0" max="90" value="40" step="5">
             </section>
+
+            <details class="settings legend-panel" open>
+                <summary>Legenda beleidskaart</summary>
+                <ul id="legend" class="legend"></ul>
+                <div id="transition-legend" hidden>
+                    <h3>Overgangsrecht locaties</h3>
+                    <ul id="transition-legend-items" class="legend"></ul>
+                </div>
+            </details>
 
             <section class="settings">
                 <h2>Achtergrond</h2>
@@ -83,13 +101,8 @@
                 <p class="help">De lagen ondersteunen het vooronderzoek. Een signaal geeft aanleiding om de bron nader te bekijken.</p>
             </section>
 
-            <details class="settings legend-panel" open>
-                <summary>Legenda beleidskaart</summary>
-                <ul id="legend" class="legend"></ul>
-            </details>
-
             <section id="map-references" class="settings" aria-labelledby="reference-title" hidden>
-                <h2 id="reference-title">Kaartbijlagen</h2>
+                <h2 id="reference-title">Kaartbijlagen nieuw beleid</h2>
                 <div id="reference-links"></div>
                 <p class="help">De toepassingskaarten openen op de gekozen diepte in de PDF.</p>
             </section>

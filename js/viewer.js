@@ -1,6 +1,6 @@
 import { FeatureIndex } from './geo.js';
-import { depths, excavationNotes, regionBounds, themes } from './policy.js?v=4';
-import { maatwerkStatus, transitionStatus } from './transition.js';
+import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
+import { maatwerkStatus, transitionColors, transitionStatus } from './transition.js?v=5';
 import { referenceMaps, signalSources } from './references.js?v=4';
 
 const element = id => document.getElementById(id);
@@ -13,6 +13,7 @@ function make(tag, value, className) {
 
 const map = L.map('map', { preferCanvas: true, maxZoom: 20, minZoom: 6, zoomSnap: 0.25 }).fitBounds(regionBounds);
 map.createPane('policy').style.zIndex = 410;
+map.createPane('transition').style.zIndex = 415;
 map.createPane('signals').style.zIndex = 420;
 map.attributionControl.addAttribution('Gemeentegrenzen © Kadaster / PDOK (2026)');
 map.attributionControl.setPrefix('<a href="https://leafletjs.com/">Leaflet</a>');
@@ -103,11 +104,12 @@ function selectedTheme() {
 
 function themeField() {
     const theme = selectedTheme();
-    return theme.field ?? `${theme.depthField}${depthSelect.value}`;
+    return theme.field ?? theme.depthFields?.[depthSelect.value] ?? `${theme.depthField}${depthSelect.value}`;
 }
 
 function stylePolicy({ properties }) {
-    const value = selectedTheme().source === 'gemeenten' ? transitionStatus(properties.code).label : properties[themeField()];
+    const rawValue = properties[themeField()];
+    const value = selectedTheme().earlier ? earlierClass(rawValue) : rawValue;
     return {
         color: '#34433f',
         weight: 0.85,
@@ -130,6 +132,63 @@ function renderLegend() {
         li.append(swatch(color), make('span', label));
         return li;
     }));
+}
+
+const transitionToggle = element('transition-overlay');
+const overlayStatus = element('transition-status');
+const overlayLegend = element('transition-legend');
+let transitionLayer;
+let overlayRequest = 0;
+
+element('transition-legend-items').replaceChildren(...Object.entries(transitionColors).map(([label, color]) => {
+    const row = make('li');
+    const sample = swatch('transparent', 'transition');
+    sample.style.borderColor = color;
+    row.append(sample, make('span', label));
+    return row;
+}));
+
+transitionToggle.addEventListener('change', async () => {
+    const request = ++overlayRequest;
+    overlayStatus.textContent = '';
+    transitionLayer?.remove();
+    transitionLayer = undefined;
+    overlayLegend.hidden = true;
+    if (!transitionToggle.checked) return;
+    overlayStatus.textContent = 'Overgangslaag laden…';
+    try {
+        const data = await loadData('gemeenten', kaartbestanden.gemeenten);
+        if (request !== overlayRequest) return;
+        transitionLayer = L.geoJSON(data.features, {
+            pane: 'transition',
+            interactive: false,
+            style: ({ properties }) => {
+                const status = transitionStatus(properties.code);
+                const color = transitionColors[status.label];
+                return { color, fillColor: color, weight: status.state === 'earlier' ? 1.4 : 2.6,
+                    opacity: 0.95, fillOpacity: status.state === 'earlier' ? 0 : 0.16 };
+            },
+        }).addTo(map);
+        overlayLegend.hidden = false;
+        overlayStatus.textContent = '';
+    } catch (error) {
+        if (request !== overlayRequest) return;
+        console.error(error);
+        transitionToggle.checked = false;
+        overlayStatus.textContent = 'Overgangslaag kon niet laden. Vink de laag opnieuw aan.';
+    }
+});
+
+function updateDepthOptions(theme) {
+    const options = theme.earlier ? earlierDepths : depths;
+    const current = depthSelect.value;
+    depthSelect.replaceChildren(...Object.entries(options).map(([value, label]) => {
+        const option = make('option', label);
+        option.value = value;
+        return option;
+    }));
+    depthSelect.value = Object.hasOwn(options, current) ? current : 'BG';
+    element('depth-control').hidden = !theme.depthField && !theme.depthFields && !referenceMaps.length;
 }
 
 function viewport() {
@@ -160,7 +219,9 @@ async function changePolicy() {
     activePolicy = undefined;
     policyData = undefined;
     retry.hidden = true;
-    element('depth-control').hidden = !theme.depthField && !referenceMaps.length;
+    updateDepthOptions(theme);
+    renderReferences();
+    renderTransition();
     element('policy-note').textContent = theme.note ??
         'Kaartbeeld uit de QGIS-export. Controleer bij grondverzet de vastgestelde kaart en lokale regels.';
     renderLegend();
@@ -485,9 +546,9 @@ function renderLocation() {
     const coordinates = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
     element('location-label').textContent = name ?? coordinates;
     panel.replaceChildren();
-    if (themeSource() !== 'gemeenten' && !policyData) {
+    if (!policyData) {
         panel.append(make('p', 'De geselecteerde beleidskaart is nog niet beschikbaar.'));
-    } else if (themeSource() !== 'gemeenten') {
+    } else {
         const matches = policyData.index.at(point);
         if (!matches.length) panel.append(make('p', 'Geen kaartvlak gevonden in de geselecteerde beleidskaart.'));
         if (matches.length > 1) panel.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
@@ -495,9 +556,9 @@ function renderLocation() {
             const list = make('dl');
             addField(list, 'Bodemzone', properties.ZONE_BG);
             const theme = selectedTheme();
-            if (theme.depthField) {
+            if (theme.depthField || theme.depthFields) {
                 const depth = depthSelect.value;
-                addField(list, 'Bodemlaag', depths[depth]);
+                addField(list, 'Bodemlaag', (theme.earlier ? earlierDepths : depths)[depth]);
                 addField(list, theme.detail ?? 'Ontgravingsklasse volgens de export', properties[themeField()]);
                 addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
             }
