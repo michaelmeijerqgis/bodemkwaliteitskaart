@@ -1,73 +1,19 @@
-'use strict';
+import { FeatureIndex } from './geo.js';
+import { depths, excavationNotes, regionBounds, themes } from './policy.js';
+import { referenceMaps, signalSources } from './references.js';
 
-const functieKleuren = {
-    'Industrie': '#e14745',
-    'Landbouw/natuur': '#4aac0e',
-    'Wonen': '#c7cf2c',
-    'Water': '#0049c8',
-};
+const element = id => document.getElementById(id);
+function make(tag, value, className) {
+    const node = document.createElement(tag);
+    if (value) node.textContent = value;
+    if (className) node.className = className;
+    return node;
+}
 
-const lagen = {
-    zones: {
-        veld: 'ZONE_BG',
-        dekking: 0.6,
-        kleuren: {
-            '1. Wonen voor 1900': '#d5b43c',
-            '2. Wonen Alkmaar 1900-1930': '#81d7c2',
-            '3. Wonen voor 1955': '#79e245',
-            '4. Bebouwing voor 1980 en kleine kernen': '#9969e1',
-            '5. Alkmaar bedrijfsterreinen 1900-1970': '#d5609c',
-            '6. Oostoever en civiel havengebied (Den Helder)': '#d4851d',
-            '7. Nieuw Haventerrein Den Helder': '#d47471',
-            '8. Buitengebied en recente bebouwing': '#d5ef11',
-            '9. Uitgesloten': '#73bcd9',
-            'Water': '#1b17ff',
-        },
-        velden: {
-            ZONE_BG: 'Zone',
-            OntgrBG: 'Ontgraving bovengrond',
-            OntgrTL: 'Ontgraving tussenlaag',
-            OntgrOG: 'Ontgraving ondergrond',
-            OntvangBG: 'Ontvangende bovengrond',
-            OntvangTL: 'Ontvangende tussenlaag',
-            OntvangOG: 'Ontvangende ondergrond',
-        },
-    },
-    functie: {
-        veld: 'BFK',
-        dekking: 0.436,
-        kleuren: { ...functieKleuren, Overig: '#ffffff' },
-        velden: {
-            BFK: 'Bodemfunctieklasse',
-            ZONE_BG: 'Zone bovengrond',
-            ZONE_OG: 'Zone ondergrond',
-            BKK_OBG: 'BKK ontgraving bovengrond',
-            BKK_OOG: 'BKK ontgraving ondergrond',
-            BKK_TBG: 'BKK toepassing bovengrond',
-            BKK_TOG: 'BKK toepassing ondergrond',
-            NOTA_OBG: 'Nota ontgraving bovengrond',
-            NOTA_OOG: 'Nota ontgraving ondergrond',
-            NOTA_TBG: 'Nota toepassing bovengrond',
-            NOTA_TOG: 'Nota toepassing ondergrond',
-            Beheergeb: 'Beheergebied',
-            fid: 'Objectnummer',
-        },
-    },
-    'functie-nieuw': {
-        veld: 'bfk',
-        dekking: 0.436,
-        kleuren: { ...functieKleuren, Onbekend: '#ffffff' },
-        velden: { bfk: 'Bodemfunctieklasse' },
-    },
-};
-
-const map = L.map('map', { preferCanvas: true, maxZoom: 20 })
-    .fitBounds([[52.601945889935934, 4.960726982182952], [52.69374631526617, 5.181259981002131]]);
+const map = L.map('map', { preferCanvas: true, maxZoom: 20, minZoom: 6, zoomSnap: 0.25 }).fitBounds(regionBounds);
+map.createPane('policy').style.zIndex = 410;
+map.createPane('signals').style.zIndex = 420;
 map.attributionControl.setPrefix('<a href="https://leafletjs.com/">Leaflet</a>');
-L.tileLayer(
-    'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png',
-    { maxNativeZoom: 19, maxZoom: 20, attribution: 'Achtergrondkaart © Kadaster / PDOK' }
-).addTo(map);
 L.control.scale({ imperial: false }).addTo(map);
 new L.Control.Measure({
     position: 'topleft',
@@ -76,159 +22,382 @@ new L.Control.Measure({
     primaryAreaUnit: 'sqmeters',
     secondaryAreaUnit: 'hectares',
 }).addTo(map);
+element('reset-view').addEventListener('click', () => map.fitBounds(regionBounds));
 
-const keuzelijst = document.getElementById('layer');
-const kaartstatus = document.getElementById('layer-status');
-const opnieuw = document.getElementById('retry');
-const legenda = document.getElementById('legend');
-let actieveLaag;
-let laagAanvraag;
+const basemapSelect = element('background');
+const photoLayers = { actueel: 'Actueel_orthoHR', '2020': '2020_ortho25', '2016': '2016_ortho25' };
+let basemap;
 
-function toonLegenda(laag) {
-    legenda.replaceChildren();
-    for (const [naam, kleur] of Object.entries(laag.kleuren)) {
-        const rij = document.createElement('li');
-        rij.className = 'legend-item';
-        const vlak = document.createElement('span');
-        vlak.className = 'swatch';
-        vlak.style.backgroundColor = kleur;
-        const label = document.createElement('span');
-        label.textContent = naam;
-        rij.append(vlak, label);
-        legenda.append(rij);
-    }
-}
-
-function maakPopup(eigenschappen, velden) {
-    const tabel = document.createElement('table');
-    tabel.className = 'popup-table';
-    for (const [veld, naam] of Object.entries(velden)) {
-        const waarde = eigenschappen[veld];
-        if (waarde == null || waarde === '') continue;
-        const rij = tabel.insertRow();
-        const kop = document.createElement('th');
-        kop.scope = 'row';
-        kop.textContent = naam;
-        rij.append(kop);
-        rij.insertCell().textContent = waarde;
-    }
-    return tabel;
-}
-
-async function kiesLaag() {
-    laagAanvraag?.abort();
-    const aanvraag = new AbortController();
-    laagAanvraag = aanvraag;
-    actieveLaag?.remove();
-    actieveLaag = undefined;
-
-    const sleutel = keuzelijst.value;
-    const laag = lagen[sleutel];
-    const bestanden = kaartbestanden[sleutel];
-    toonLegenda(laag);
-    opnieuw.hidden = true;
-
-    if (location.protocol === 'file:') {
-        kaartstatus.textContent = 'Open de viewer via GitHub Pages of een lokale HTTP-server.';
-        return;
-    }
-    if (typeof DecompressionStream !== 'function') {
-        kaartstatus.textContent = 'Open de kaart in een actuele versie van Edge, Chrome, Firefox of Safari.';
-        return;
-    }
-
-    const kaartlaag = L.geoJSON(null, {
-        style: ({ properties }) => ({
-            color: '#232323',
-            opacity: laag.dekking,
-            weight: 1,
-            fillColor: laag.kleuren[properties[laag.veld]] ?? '#ffffff',
-            fillOpacity: laag.dekking,
-        }),
-        onEachFeature: (object, vlak) => {
-            vlak.bindPopup(() => maakPopup(object.properties, laag.velden), { maxHeight: 330 });
-        },
+function changeBasemap() {
+    const key = basemapSelect.value;
+    const photo = photoLayers[key];
+    const url = photo
+        ? `https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/${photo}/EPSG:3857/{z}/{x}/{y}.jpeg`
+        : `https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/${key}/EPSG:3857/{z}/{x}/{y}.png`;
+    const status = element('background-status');
+    status.textContent = '';
+    basemap?.remove();
+    basemap = L.tileLayer(url, {
+        maxNativeZoom: 19,
+        maxZoom: 20,
+        attribution: photo ? 'Luchtfoto © Beeldmateriaal / PDOK' : 'Topografie © Kadaster / PDOK',
     });
+    let tileLoaded = false;
+    basemap.on('loading', () => { tileLoaded = false; });
+    basemap.on('tileload', () => { tileLoaded = true; status.textContent = ''; });
+    basemap.on('load', () => {
+        if (!tileLoaded) status.textContent = 'Geen kaarttegels beschikbaar voor dit kaartbeeld.';
+    });
+    basemap.addTo(map);
+}
+basemapSelect.addEventListener('change', changeBasemap);
+changeBasemap();
 
-    try {
-        for (const [index, bestand] of bestanden.entries()) {
-            kaartstatus.textContent = `Kaartlaag laden (${index + 1}/${bestanden.length})…`;
-            const reactie = await fetch(`data/${bestand}`, { signal: aanvraag.signal });
-            if (!reactie.ok) throw new Error(`HTTP ${reactie.status} voor ${bestand}`);
-            const stroom = reactie.body.pipeThrough(new DecompressionStream('gzip'));
-            const gegevens = await new Response(stroom).json();
-            if (aanvraag.signal.aborted) return;
-            kaartlaag.addData(gegevens);
+const dataCache = new Map();
+function loadData(key, files) {
+    if (!dataCache.has(key)) {
+        const request = (async () => {
+            const features = [];
+            for (const file of files) {
+                const response = await fetch(`data/${file}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status} voor ${file}`);
+                const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+                const collection = await new Response(stream).json();
+                for (const feature of collection.features) features.push(feature);
+            }
+            return { features, index: new FeatureIndex(features) };
+        })().catch(error => {
+            dataCache.delete(key);
+            throw error;
+        });
+        dataCache.set(key, request);
+    }
+    return dataCache.get(key);
+}
+
+const layerSelect = element('layer');
+const depthSelect = element('depth');
+const opacity = element('opacity');
+const layerStatus = element('layer-status');
+const legend = element('legend');
+const retry = element('retry');
+let activePolicy;
+let currentPolicyRequest;
+let policyData;
+let signalControls = [];
+let activeLocation;
+const selectedPoint = L.circleMarker([0, 0], {
+    radius: 6, color: '#173d36', weight: 3, fillColor: '#ffffff', fillOpacity: 1, interactive: false,
+});
+
+function selectedTheme() {
+    return themes[layerSelect.value];
+}
+
+function themeField() {
+    return selectedTheme().field ?? `Ontgr${depthSelect.value}`;
+}
+
+function stylePolicy({ properties }) {
+    return {
+        color: '#34433f',
+        weight: 0.85,
+        opacity: 0.55,
+        fillColor: selectedTheme().colors[properties[themeField()]] ?? '#ffffff',
+        fillOpacity: (100 - Number(opacity.value)) / 100,
+    };
+}
+
+function swatch(color, type) {
+    const icon = make('span', '', `swatch ${type ?? ''}`);
+    icon.style.backgroundColor = color;
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+}
+
+function renderLegend() {
+    legend.replaceChildren(...Object.entries(selectedTheme().colors).map(([label, color]) => {
+        const li = make('li');
+        li.append(swatch(color), make('span', label));
+        return li;
+    }));
+}
+
+function viewport() {
+    const box = map.getBounds().pad(0.12);
+    return [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()];
+}
+
+function renderPolicy() {
+    if (!activePolicy || !policyData) return;
+    if (selectedTheme().minZoom) {
+        activePolicy.clearLayers();
+        if (map.getZoom() < selectedTheme().minZoom) {
+            layerStatus.textContent = 'Zoom in om deze gedetailleerde kaart te zien.';
+            return;
         }
-        kaartlaag.addTo(map);
-        actieveLaag = kaartlaag;
-        kaartstatus.textContent = 'Klik op een vlak voor informatie.';
-    } catch (fout) {
-        if (aanvraag.signal.aborted) return;
-        console.error(fout);
-        kaartstatus.textContent = 'De kaartlaag kon niet laden.';
-        opnieuw.hidden = false;
+        activePolicy.addData(policyData.index.visible(viewport()));
+    }
+    layerStatus.textContent = 'Klik op de kaart voor locatie-informatie.';
+}
+
+async function changePolicy() {
+    const theme = selectedTheme();
+    const request = Symbol();
+    currentPolicyRequest = request;
+    activePolicy?.remove();
+    activePolicy = undefined;
+    policyData = undefined;
+    retry.hidden = true;
+    element('depth-control').hidden = layerSelect.value !== 'ontgraving' && !referenceMaps.length;
+    renderLegend();
+    renderLocation();
+    if (location.protocol === 'file:' || typeof DecompressionStream !== 'function') {
+        layerStatus.textContent = 'Gebruik een actuele browser en open de viewer via GitHub Pages of een lokale HTTP-server.';
+        return;
+    }
+    layerStatus.textContent = 'Beleidskaart laden…';
+    try {
+        const data = await loadData(theme.source, kaartbestanden[theme.source]);
+        if (currentPolicyRequest !== request) return;
+        policyData = data;
+        activePolicy = L.geoJSON(theme.minZoom ? null : data.features, {
+            pane: 'policy', interactive: false, style: stylePolicy,
+        }).addTo(map);
+        renderPolicy();
+        renderLocation();
+    } catch (error) {
+        if (currentPolicyRequest !== request) return;
+        console.error(error);
+        layerStatus.textContent = 'De beleidskaart kon niet laden.';
+        retry.hidden = false;
+        renderLocation();
     }
 }
 
-keuzelijst.addEventListener('change', kiesLaag);
-opnieuw.addEventListener('click', kiesLaag);
-kiesLaag();
+layerSelect.addEventListener('change', changePolicy);
+retry.addEventListener('click', changePolicy);
+depthSelect.addEventListener('change', () => {
+    activePolicy?.setStyle(stylePolicy);
+    renderReferences();
+    renderLocation();
+});
+opacity.addEventListener('input', () => {
+    element('opacity-value').value = `${opacity.value}%`;
+    activePolicy?.setStyle(stylePolicy);
+});
+map.on('moveend', () => {
+    renderPolicy();
+    for (const state of signalControls) renderSignal(state);
+});
 
-const zoekformulier = document.getElementById('address-search');
-const adres = document.getElementById('address');
-const zoekstatus = document.getElementById('search-status');
-const resultaten = document.getElementById('search-results');
-const zoekknop = zoekformulier.querySelector('button');
-let markering;
+function signalStyle(source) {
+    return {
+        color: source.color,
+        weight: source.type === 'area' ? 2 : 2.5,
+        fillColor: source.color,
+        fillOpacity: 0.18,
+        dashArray: source.type === 'area' ? '5 4' : null,
+    };
+}
 
-zoekformulier.addEventListener('submit', async (event) => {
+function renderSignal(state) {
+    if (!state.drawn) return;
+    state.drawn.clearLayers();
+    if (map.getZoom() < 12) {
+        state.message.textContent = 'Zoom in voor deze kaartlaag.';
+        return;
+    }
+    state.message.textContent = '';
+    state.drawn.addData(state.data.index.visible(viewport()));
+}
+
+async function changeSignal(state) {
+    const request = Symbol();
+    state.request = request;
+    state.drawn?.remove();
+    state.drawn = undefined;
+    state.data = undefined;
+    state.message.textContent = '';
+    renderLocation();
+    if (!state.checkbox.checked) return;
+    state.message.textContent = 'Kaartlaag laden…';
+    try {
+        const data = await loadData(state.key, [state.source.file]);
+        if (request !== state.request) return;
+        state.data = data;
+        state.drawn = L.geoJSON(null, {
+            pane: 'signals',
+            interactive: false,
+            style: () => signalStyle(state.source),
+            pointToLayer: (_, latlng) => L.circleMarker(latlng, {
+                pane: 'signals', interactive: false, color: '#ffffff',
+                weight: 1.5, fillColor: state.source.color, fillOpacity: 1, radius: 4.5,
+            }),
+        }).addTo(map);
+        renderSignal(state);
+    } catch (error) {
+        if (request !== state.request) return;
+        console.error(error);
+        state.message.textContent = 'Laden mislukt. Vink de laag uit en weer aan om opnieuw te proberen.';
+    }
+    renderLocation();
+}
+
+function createSignals() {
+    const container = element('signal-options');
+    signalControls = Object.entries(signalSources).map(([key, source]) => {
+        const checkbox = make('input');
+        checkbox.type = 'checkbox';
+        checkbox.setAttribute('aria-describedby', `status-${key}`);
+        const message = make('p', '', 'status');
+        message.id = `status-${key}`;
+        message.setAttribute('role', 'status');
+        const state = { key, source, checkbox, message };
+        const label = make('label', '', 'signal-choice');
+        label.append(checkbox, swatch(source.color, source.type), make('span', source.label));
+        container.append(label, message);
+        checkbox.addEventListener('change', () => changeSignal(state));
+        return state;
+    });
+    element('signal-controls').hidden = signalControls.length === 0;
+}
+
+function renderReferences() {
+    const section = element('map-references');
+    section.hidden = referenceMaps.length === 0;
+    element('reference-links').replaceChildren(...referenceMaps.map(({ url, label }) => {
+        const link = make('a', `${label} (PDF)`);
+        const depthPage = { BG: 1, TL: 2, OG: 3 }[depthSelect.value];
+        link.href = `${url}#page=${depthPage}`;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        return link;
+    }));
+}
+
+function addField(list, label, value) {
+    if (value == null || value === '') return;
+    list.append(make('dt', label), make('dd', value));
+}
+
+function renderLocation() {
+    const panel = element('location-content');
+    element('close-location').hidden = !activeLocation;
+    if (!activeLocation) {
+        panel.replaceChildren(make('p', 'Klik op de kaart of zoek een locatie.'));
+        return;
+    }
+    const { latlng, name } = activeLocation;
+    const point = [latlng.lng, latlng.lat];
+    const coordinates = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
+    panel.replaceChildren(make('p', name ?? coordinates));
+    if (!policyData) {
+        panel.append(make('p', 'De geselecteerde beleidskaart is nog niet beschikbaar.'));
+    } else {
+        const matches = policyData.index.at(point);
+        if (!matches.length) panel.append(make('p', 'Geen kaartvlak gevonden in de geselecteerde beleidskaart.'));
+        if (matches.length > 1) panel.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
+        for (const { properties } of matches) {
+            const list = make('dl');
+            addField(list, 'Bodemzone', properties.ZONE_BG);
+            if (layerSelect.value === 'ontgraving') {
+                const depth = depthSelect.value;
+                addField(list, 'Bodemlaag', depths[depth]);
+                addField(list, 'Ontgravingsklasse volgens de export', properties[`Ontgr${depth}`]);
+                addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
+            }
+            addField(list, 'Bodemfunctieklasse', properties.bfk ?? properties.BFK);
+            if (list.childElementCount) panel.append(list);
+            if (selectedTheme().source === 'zones') {
+                const note = excavationNotes[properties.ZONE_BG?.split('.')[0]];
+                if (note) panel.append(make('p', note, 'warning'));
+            }
+        }
+    }
+    const selected = signalControls.filter(state => state.checkbox.checked);
+    if (!selected.length) return;
+    panel.append(make('h3', 'Historische signalen'));
+    const list = make('ul');
+    for (const state of selected) {
+        const label = state.source.label;
+        const hits = state.data?.index.at(point, state.source.type === 'area' ? 0 : 15);
+        let detail = 'laag nog niet beschikbaar';
+        if (hits) {
+            detail = hits.length ? `${hits.length} ${hits.length === 1 ? 'signaal' : 'signalen'}` : 'geen signaal in deze laag';
+            if (hits.length && state.source.type !== 'area') {
+                const nearest = hits[0];
+                detail += ` binnen 15 m · dichtstbij ${Math.round(nearest.distance)} m`;
+                if (nearest.properties.jaar != null) detail += ` · bronjaar ${nearest.properties.jaar}`;
+            }
+        }
+        list.append(make('li', `${label} · ${detail}`));
+    }
+    panel.append(list, make('p', 'Voor gebruik van de bodemkwaliteitskaart als milieuverklaring is vooronderzoek nodig.'));
+}
+
+function showLocation(latlng, name) {
+    activeLocation = { latlng, name };
+    selectedPoint.setLatLng(latlng).addTo(map);
+    renderLocation();
+}
+map.on('click', ({ latlng }) => showLocation(latlng));
+element('close-location').addEventListener('click', () => {
+    activeLocation = undefined;
+    selectedPoint.remove();
+    renderLocation();
+});
+
+const searchForm = element('address-search');
+const address = element('address');
+const searchStatus = element('search-status');
+const results = element('search-results');
+const searchButton = searchForm.querySelector('button');
+searchForm.addEventListener('submit', async event => {
     event.preventDefault();
-    const zoekterm = adres.value.trim();
-    if (!zoekterm || zoekknop.disabled) return;
-    resultaten.replaceChildren();
-    zoekknop.disabled = true;
-    zoekstatus.textContent = 'Zoeken…';
-
+    const query = address.value.trim();
+    if (!query || searchButton.disabled) return;
+    results.replaceChildren();
+    searchButton.disabled = true;
+    searchStatus.textContent = 'Zoeken…';
     const url = new URL('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free');
     url.search = new URLSearchParams({
-        q: zoekterm,
-        fq: 'type:(adres straat woonplaats)',
+        q: query,
+        fq: 'type:(adres straat woonplaats perceel postcode)',
         fl: 'weergavenaam,centroide_ll,type',
-        rows: '5',
+        rows: '6',
     });
     try {
-        const reactie = await fetch(url);
-        if (!reactie.ok) throw new Error(`HTTP ${reactie.status}`);
-        const gegevens = await reactie.json();
-        for (const resultaat of gegevens.response.docs) {
-            const punt = /^POINT\(\s*([\d.-]+)\s+([\d.-]+)\s*\)$/.exec(resultaat.centroide_ll);
-            if (!punt) continue;
-            const optie = document.createElement('li');
-            const knop = document.createElement('button');
-            knop.type = 'button';
-            knop.textContent = resultaat.weergavenaam;
-            knop.addEventListener('click', () => {
-                const locatie = [Number(punt[2]), Number(punt[1])];
-                markering?.remove();
-                const label = document.createElement('span');
-                label.textContent = resultaat.weergavenaam;
-                markering = L.marker(locatie).addTo(map).bindPopup(label);
-                map.setView(locatie, resultaat.type === 'woonplaats' ? 14 : 17);
-                markering.openPopup();
-                adres.value = resultaat.weergavenaam;
-                resultaten.replaceChildren();
-                zoekstatus.textContent = 'Locatie op de kaart gemarkeerd.';
-                adres.focus();
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        for (const hit of data.response.docs) {
+            const point = /^POINT\(\s*([\d.-]+)\s+([\d.-]+)\s*\)$/.exec(hit.centroide_ll);
+            if (!point) continue;
+            const option = make('li');
+            const button = make('button', hit.weergavenaam);
+            button.type = 'button';
+            button.addEventListener('click', () => {
+                const latlng = L.latLng(Number(point[2]), Number(point[1]));
+                map.setView(latlng, hit.type === 'woonplaats' ? 14 : 17);
+                showLocation(latlng, hit.weergavenaam);
+                address.value = hit.weergavenaam;
+                results.replaceChildren();
+                searchStatus.textContent = 'Locatie op de kaart gemarkeerd.';
+                address.focus();
             });
-            optie.append(knop);
-            resultaten.append(optie);
+            option.append(button);
+            results.append(option);
         }
-        zoekstatus.textContent = resultaten.childElementCount ? 'Kies een resultaat.' : 'Geen locaties gevonden.';
-    } catch (fout) {
-        console.error(fout);
-        zoekstatus.textContent = 'De PDOK Locatieserver is tijdelijk niet bereikbaar.';
+        searchStatus.textContent = results.childElementCount ? 'Kies een resultaat.' : 'Geen locaties gevonden.';
+    } catch (error) {
+        console.error(error);
+        searchStatus.textContent = 'De PDOK Locatieserver is tijdelijk niet bereikbaar.';
     } finally {
-        zoekknop.disabled = false;
+        searchButton.disabled = false;
     }
 });
+
+createSignals();
+renderReferences();
+changePolicy();

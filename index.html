@@ -3,45 +3,109 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Bodemkwaliteitskaart Noord-Holland Noord · testviewer</title>
+    <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css">
+    <link rel="stylesheet" href="css/viewer.css?v=2">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js" defer></script>
-    <script src="js/viewer.js" defer></script>
+    <script type="module" src="js/viewer.js?v=2"></script>
 </head>
 <body>
-    <main>
-        <aside class="panel" aria-label="Kaartinstellingen">
+    <header class="app-header">
+        <div>
             <h1>Bodemkwaliteitskaart</h1>
-            <p class="subtitle">Noord-Holland Noord · testviewer</p>
-            <label for="layer">Kaartlaag</label>
-            <select id="layer">
-                <option value="zones">Zones en ontgraving</option>
-                <option value="functie">Bodemfunctieklasse</option>
-                <option value="functie-nieuw">Bodemfunctieklasse (nieuw)</option>
-            </select>
-            <p id="layer-status" role="status"></p>
-            <button id="retry" type="button" hidden>Opnieuw laden</button>
+            <p>Noord-Holland Noord · Testversie</p>
+        </div>
+        <nav aria-label="Bodeminformatie">
+            <a href="https://www.odnhn.nl/informatie-over/bodem/bodeminformatie-zakelijk/verplaatsen-of-hergebruiken-van-grond-en-bouwstoffen/" target="_blank" rel="noopener">Nota’s en kaarten</a>
+            <a href="https://odnhn.nazca4u.nl/Rapportage/LogIn.aspx?ReturnUrl=%2frapportage" target="_blank" rel="noopener">Bodemloket</a>
+            <a href="https://omgevingswet.overheid.nl/" target="_blank" rel="noopener">Omgevingsloket</a>
+        </nav>
+    </header>
 
+    <main id="viewer">
+        <aside class="controls" aria-label="Kaartinstellingen">
             <form id="address-search" role="search">
-                <label for="address">Adres of plaats</label>
+                <label for="address">Adres, postcode, plaats of perceel</label>
                 <div class="search-input">
                     <input id="address" type="search" placeholder="Bijv. Hoorn" required>
                     <button type="submit">Zoek</button>
                 </div>
-                <p id="search-status" role="status"></p>
-                <ul id="search-results"></ul>
+                <p id="search-status" class="status" role="status"></p>
+                <ul id="search-results" class="search-results"></ul>
             </form>
 
-            <details open>
-                <summary>Legenda</summary>
-                <ul id="legend"></ul>
+            <section class="settings">
+                <h2>Beleidskaart</h2>
+                <label for="layer">Kaartlaag</label>
+                <select id="layer">
+                    <option value="ontgraving">Ontgraving</option>
+                    <option value="zones">Bodemkwaliteitszones</option>
+                    <option value="functie-nieuw">Bodemfunctieklasse (nieuwe kaart)</option>
+                    <option value="functie">Bodemfunctieklasse (eerdere kaart)</option>
+                </select>
+                <div id="depth-control">
+                    <label for="depth">Bodemlaag</label>
+                    <select id="depth">
+                        <option value="BG">Bovengrond · 0–0,5 m-mv</option>
+                        <option value="TL">Tussenlaag · 0,5–1,0 m-mv</option>
+                        <option value="OG">Ondergrond · 1,0–2,0 m-mv</option>
+                    </select>
+                </div>
+                <p id="layer-status" class="status" role="status"></p>
+                <p id="policy-note" class="help">Kaartbeeld uit de QGIS-export. Controleer bij grondverzet de vastgestelde kaart en lokale regels.</p>
+                <button id="retry" type="button" hidden>Opnieuw laden</button>
+                <label class="range-label" for="opacity">Transparantie <output id="opacity-value" for="opacity">40%</output></label>
+                <input id="opacity" type="range" min="0" max="90" value="40" step="5">
+            </section>
+
+            <section class="settings">
+                <h2>Achtergrond</h2>
+                <label class="sr-only" for="background">Achtergrondkaart</label>
+                <select id="background">
+                    <option value="grijs">Topografie · grijs</option>
+                    <option value="standaard">Topografie · kleur</option>
+                    <option value="actueel">Luchtfoto · actueel</option>
+                    <option value="2020">Luchtfoto · 2020</option>
+                    <option value="2016">Luchtfoto · 2016</option>
+                </select>
+                <p id="background-status" class="status" role="status"></p>
+                <a class="small-link" href="https://www.topotijdreis.nl/" target="_blank" rel="noopener">Oudere kaarten en foto’s via Topotijdreis</a>
+            </section>
+
+            <section id="signal-controls" class="settings" aria-labelledby="signal-title" hidden>
+                <h2 id="signal-title">Historische signalen</h2>
+                <div id="signal-options"></div>
+                <p class="help">De lagen ondersteunen het vooronderzoek. Een signaal geeft aanleiding om de bron nader te bekijken.</p>
+            </section>
+
+            <details class="settings legend-panel" open>
+                <summary>Legenda beleidskaart</summary>
+                <ul id="legend" class="legend"></ul>
             </details>
+
+            <section id="map-references" class="settings" aria-labelledby="reference-title" hidden>
+                <h2 id="reference-title">Kaartbijlagen</h2>
+                <div id="reference-links"></div>
+                <p class="help">De toepassingskaarten openen op de gekozen diepte in de PDF.</p>
+            </section>
         </aside>
-        <div id="map" aria-label="Kaart van Noord-Holland Noord"></div>
+
+        <section class="map-workspace" aria-label="Kaart en locatie-informatie">
+            <div id="map" aria-label="Kaart van Noord-Holland Noord"></div>
+            <button id="reset-view" type="button" class="map-action">Hele regio</button>
+            <aside id="location-panel" class="location" aria-labelledby="location-title">
+                <div class="location-header">
+                    <h2 id="location-title">Locatie-informatie</h2>
+                    <button id="close-location" type="button" aria-label="Locatie sluiten" hidden>×</button>
+                </div>
+                <div id="location-content" aria-live="polite">
+                    <p>Klik op de kaart of zoek een locatie.</p>
+                </div>
+            </aside>
+        </section>
     </main>
 </body>
 </html>
