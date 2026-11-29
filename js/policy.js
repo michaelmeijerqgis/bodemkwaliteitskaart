@@ -1,3 +1,5 @@
+import { transitionColors } from './transition.js';
+
 export const regionBounds = [[52.49, 4.54], [53.24, 5.43]];
 
 export const depths = {
@@ -27,22 +29,19 @@ const functionColors = {
 };
 
 export const themes = {
-    ontgraving: { source: 'zones', depthField: 'Ontgr', colors: excavationColors },
-    'toepassing-generiek': {
-        source: 'toepassing-generiek',
-        depthField: 'Toepas',
-        colors: applicationColors,
-        large: true,
-        detail: 'Toepassingseis generiek',
-        note: 'Generieke kaart, ook voor grond van buiten de regio. Raadpleeg de geldende regels en eventuele aanvullende voorwaarden.',
+    overgang: {
+        source: 'gemeenten',
+        colors: transitionColors,
+        note: 'Klik op een locatie voor de kaartstatus en de toepassingseisen uit de eerdere of nieuwe kaart.',
     },
+    ontgraving: { source: 'zones', depthField: 'Ontgr', colors: excavationColors },
     'toepassing-maatwerk': {
         source: 'toepassing-maatwerk',
         depthField: 'Toepas',
         colors: applicationColors,
         large: true,
         detail: 'Toepassingseis maatwerk',
-        note: 'Maatwerk voor grond van binnen de regio. Controleer de herkomst en de voorwaarden van het geldende gemeentelijke maatwerk.',
+        note: 'Nieuw maatwerkkaartbeeld. Controleer bij een locatie de ingangsdatum en of de herkomst en toepassing aan de lokale voorwaarden voldoen.',
     },
     zones: {
         source: 'zones',

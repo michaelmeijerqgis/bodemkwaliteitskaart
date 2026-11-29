@@ -12,6 +12,5 @@ export const signalSources = {
 
 export const referenceMaps = [
     { label: 'Ontgravingskaarten', url: 'kaarten/ontgravingskaarten.pdf' },
-    { label: 'Toepassingskaarten generiek', url: 'kaarten/toepassingskaarten-generiek.pdf' },
     { label: 'Toepassingskaarten maatwerk', url: 'kaarten/toepassingskaarten-maatwerk.pdf' },
 ];

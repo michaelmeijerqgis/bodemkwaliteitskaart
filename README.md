@@ -8,7 +8,13 @@ De interactieve ontgravingskaart gebruikt de velden `OntgrBG`, `OntgrTL` en `Ont
 
 De diepte-intervallen en beleidsverwijzingen komen uit de Handreiking bodembeheer (`R002-1301407ESM-V03-sss-NL`, 26 juni 2026), het technisch rapport (`R001-1301407HRO-V03-sss-NL`, 26 juni 2026) en de kaartbijlagen. De testkaart bevat geen aparte beleidsbegrenzing voor de uitzondering bij (voormalige) agrarische percelen en voor Bangert-Oosterpolder. Gebruik voor grondverzet de vastgestelde stukken en het vooronderzoek.
 
-De toepassingsklassen per diepte komen rechtstreeks uit de meegeleverde velden voor generieke toepassing en maatwerk. De geometrieën zijn naar WGS 84 omgezet en voor de webkaart geëxporteerd op zeven decimalen. De generieke en maatwerkkaarten zijn ook als PDF beschikbaar onder Kaartbijlagen.
+De toepassingsklassen per diepte komen rechtstreeks uit de meegeleverde velden voor generieke toepassing en maatwerk. De geometrieën zijn naar WGS 84 omgezet en voor de webkaart geëxporteerd op zeven decimalen. De maatwerkkaarten zijn ook als PDF beschikbaar onder Kaartbijlagen. Het landelijke toepassingsbeeld wordt alleen gebruikt voor locatie-informatie bij onbekende herkomst of herkomst van buiten het aangewezen gebied.
+
+## Overgang per gemeente
+
+De viewer opent met de gemeentelijke kaartstatus. De grenzen komen uit Bestuurlijke Gebieden 2026 van Kadaster / PDOK (CC BY 4.0). De status staat per gemeentecode in `js/transition.js`. Gebruik aparte ISO-datums voor overname (`adopted`), inwerkingtreding van de kaart (`cardEffective`) en inwerkingtreding van maatwerk (`maatwerkEffective`). Noteer een link naar de officiële bron zodra die bekend is. Laat onbekende datums leeg. Het huidige kaartoverzicht vermeldt dat de overname van Stede Broec op 26 november 2026 is gemeld.
+
+Voor de eerdere kaart toont de viewer `BKK_OBG` en `BKK_OOG` voor ontgraving, `BKK_TBG` en `BKK_TOG` voor toepassing volgens de kaart en `NOTA_TBG` en `NOTA_TOG` voor toepassing volgens de toenmalige nota. De eerdere ondergrondklasse wordt niet aan nieuwe diepte-intervallen gekoppeld.
 
 ## Historische signalen
 

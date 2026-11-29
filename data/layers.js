@@ -44,5 +44,8 @@ const kaartbestanden = {
         "toepassing-maatwerk-08.geojson.gz",
         "toepassing-maatwerk-09.geojson.gz",
         "toepassing-maatwerk-10.geojson.gz"
+    ],
+    "gemeenten": [
+        "gemeenten-2026.geojson.gz"
     ]
 };

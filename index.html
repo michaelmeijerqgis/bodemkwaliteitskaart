@@ -6,11 +6,11 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=3">
+    <link rel="stylesheet" href="css/viewer.css?v=4">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
-    <script src="data/layers.js?v=3" defer></script>
-    <script type="module" src="js/viewer.js?v=3"></script>
+    <script src="data/layers.js?v=4" defer></script>
+    <script type="module" src="js/viewer.js?v=4"></script>
 </head>
 <body>
     <header class="app-header">
@@ -41,9 +41,9 @@
                 <h2>Beleidskaart</h2>
                 <label for="layer">Kaartlaag</label>
                 <select id="layer">
-                    <option value="ontgraving">Ontgraving</option>
-                    <option value="toepassing-generiek">Toepassing · generiek</option>
-                    <option value="toepassing-maatwerk">Toepassing · maatwerk</option>
+                    <option value="overgang">Overgang per gemeente</option>
+                    <option value="ontgraving">Ontgraving · nieuw kaartbeeld</option>
+                    <option value="toepassing-maatwerk">Toepassing · nieuw maatwerkkaartbeeld</option>
                     <option value="zones">Bodemkwaliteitszones</option>
                     <option value="functie-nieuw">Bodemfunctieklasse (nieuwe kaart)</option>
                     <option value="functie">Bodemfunctieklasse (eerdere kaart)</option>
@@ -102,6 +102,20 @@
                 <div class="location-header">
                     <h2 id="location-title">Locatie-informatie</h2>
                     <button id="close-location" type="button" aria-label="Locatie sluiten" hidden>×</button>
+                </div>
+                <div id="location-context" hidden>
+                    <p id="location-label"></p>
+                    <h3>Beleid op deze locatie</h3>
+                    <div id="transition-summary" aria-live="polite"></div>
+                    <div id="origin-control" hidden>
+                        <label for="origin">Herkomst van de toe te passen grond</label>
+                        <select id="origin">
+                            <option value="unknown">Onbekend</option>
+                            <option value="inside">Binnen het aangewezen bodembeheergebied</option>
+                            <option value="outside">Buiten het aangewezen bodembeheergebied</option>
+                        </select>
+                    </div>
+                    <div id="transition-values" aria-live="polite"></div>
                 </div>
                 <div id="location-content" aria-live="polite">
                     <p>Klik op de kaart of zoek een locatie.</p>
