@@ -15,9 +15,9 @@ export const transitions = {
 };
 
 export const transitionColors = {
-    'Beleidskaart 2015-2026': '#b0becb',
-    'Vastgesteld · ingangsdatum kaart open': '#edb861',
-    'Nieuwe kaart in werking': '#66af93',
+    'Beleidskaart 2015-2026': '#354359',
+    'Vastgesteld · ingangsdatum kaart open': '#ac4900',
+    'Nieuwe kaart in werking': '#006847',
 };
 
 export function transitionStatus(code, today = localDate.format(new Date())) {

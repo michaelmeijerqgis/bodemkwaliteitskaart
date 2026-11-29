@@ -1,6 +1,6 @@
 import { FeatureIndex } from './geo.js';
 import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
-import { transitionColors, transitionStatus } from './transition.js?v=6';
+import { transitionColors, transitionStatus } from './transition.js?v=8';
 import { signalSources } from './references.js?v=7';
 
 const element = id => document.getElementById(id);
@@ -144,6 +144,9 @@ element('transition-legend-items').replaceChildren(...Object.entries(transitionC
     const row = make('li');
     const sample = swatch('transparent', 'transition');
     sample.style.borderColor = color;
+    const earlier = label === 'Beleidskaart 2015-2026';
+    if (earlier) sample.style.borderStyle = 'dashed';
+    sample.style.backgroundColor = color + (earlier ? '1a' : '44');
     row.append(sample, make('span', label));
     return row;
 }));
@@ -159,16 +162,27 @@ transitionToggle.addEventListener('change', async () => {
     try {
         const data = await loadData('gemeenten', kaartbestanden.gemeenten);
         if (request !== overlayRequest) return;
-        transitionLayer = L.geoJSON(data.features, {
-            pane: 'transition',
-            interactive: false,
-            style: ({ properties }) => {
-                const status = transitionStatus(properties.code);
-                const color = transitionColors[status.label];
-                return { color, fillColor: color, weight: status.state === 'earlier' ? 1.4 : 2.6,
-                    opacity: 0.95, fillOpacity: status.state === 'earlier' ? 0 : 0.16 };
-            },
-        }).addTo(map);
+        const features = [...data.features].sort((a, b) =>
+            Number(transitionStatus(a.properties.code).state !== 'earlier') -
+            Number(transitionStatus(b.properties.code).state !== 'earlier'));
+        const style = ({ properties }) => {
+            const status = transitionStatus(properties.code);
+            const color = transitionColors[status.label];
+            const earlier = status.state === 'earlier';
+            return {
+                color, fillColor: color, weight: earlier ? 2.5 : 4.5,
+                dashArray: earlier ? '8 5' : null,
+                opacity: 1, fillOpacity: earlier ? 0.10 : 0.27,
+            };
+        };
+        const options = { pane: 'transition', interactive: false };
+        // Draw all white casings first so a shared boundary cannot cover a colored outline.
+        const casing = L.geoJSON(features, {
+            ...options,
+            style: feature => ({ color: '#ffffff', opacity: 0.95, fill: false, weight: style(feature).weight + 3 }),
+        });
+        const outlines = L.geoJSON(features, { ...options, style });
+        transitionLayer = L.layerGroup([casing, outlines]).addTo(map);
         overlayLegend.hidden = false;
         overlayStatus.textContent = '';
     } catch (error) {
@@ -220,8 +234,7 @@ async function changePolicy() {
     retry.hidden = true;
     updateDepthOptions(theme);
     renderTransition();
-    element('policy-note').textContent = theme.note ??
-        'Kaartbeeld uit de QGIS-export. Controleer bij grondverzet de vastgestelde kaart en lokale regels.';
+    element('policy-note').textContent = theme.note ?? '';
     renderLegend();
     renderLocation();
     if (location.protocol === 'file:' || typeof DecompressionStream !== 'function') {
@@ -432,6 +445,7 @@ function addNewValues(container, state) {
 function renderTransition() {
     const state = activeLocation;
     element('location-context').hidden = !state;
+    element('location-guidance').hidden = !state?.municipality;
     const status = state?.status;
     element('origin-control').hidden = !status?.record;
     municipalityInfo.replaceChildren();
@@ -456,7 +470,6 @@ function renderTransition() {
     } else {
         transitionValues.append(make('p', state.earlierError ? 'Eerdere kaartwaarden konden niet worden opgehaald.' : 'Eerdere kaartwaarden laden…'));
     }
-    transitionValues.append(make('p', 'Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.', 'policy-warning'));
 }
 
 async function updateApplication(state) {
@@ -538,6 +551,43 @@ origin.addEventListener('change', () => {
 });
 
 
+function renderSelectedLayer(point) {
+    const section = make('section', '', 'selected-layer');
+    section.setAttribute('aria-labelledby', 'selected-layer-heading');
+    const title = make('h3', 'Geselecteerde kaartlaag', 'selected-layer-heading');
+    title.id = 'selected-layer-heading';
+    const body = make('div', '', 'selected-layer-body');
+    const name = layerSelect.selectedOptions[0].label;
+    body.append(make('p', name, 'selected-layer-name'));
+    section.append(title, body);
+    if (!policyData) {
+        body.append(make('p', 'De geselecteerde beleidskaart is nog niet beschikbaar.'));
+        return section;
+    }
+
+    const theme = selectedTheme();
+    const matches = policyData.index.at(point);
+    if (!matches.length) body.append(make('p', 'Geen kaartvlak gevonden in de geselecteerde beleidskaart.'));
+    if (matches.length > 1) body.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
+    for (const { properties } of matches) {
+        const list = make('dl', '', 'selected-layer-fields');
+        addField(list, 'Bodemzone', properties.ZONE_BG);
+        if (theme.depthField || theme.depthFields) {
+            const depth = depthSelect.value;
+            addField(list, 'Bodemlaag', (theme.earlier ? earlierDepths : depths)[depth]);
+            addField(list, theme.detail ?? 'Ontgravingsklasse', properties[themeField()]);
+            addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
+        }
+        addField(list, 'Bodemfunctieklasse', properties.bfk ?? properties.BFK);
+        if (list.childElementCount) body.append(list);
+        if (theme.source === 'zones') {
+            const note = excavationNotes[properties.ZONE_BG?.split('.')[0]];
+            if (note) body.append(make('p', note, 'warning'));
+        }
+    }
+    return section;
+}
+
 function renderLocation() {
     const panel = element('location-content');
     element('close-location').hidden = !activeLocation;
@@ -551,30 +601,7 @@ function renderLocation() {
     element('location-label').textContent = name ?? coordinates;
     panel.replaceChildren();
     const showSelectedLayer = activeLocation.boundaryState !== 'loading' && !activeLocation.status?.record;
-    if (showSelectedLayer && !policyData) {
-        panel.append(make('p', 'De geselecteerde beleidskaart is nog niet beschikbaar.'));
-    } else if (showSelectedLayer) {
-        const matches = policyData.index.at(point);
-        if (!matches.length) panel.append(make('p', 'Geen kaartvlak gevonden in de geselecteerde beleidskaart.'));
-        if (matches.length > 1) panel.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
-        for (const { properties } of matches) {
-            const list = make('dl');
-            addField(list, 'Bodemzone', properties.ZONE_BG);
-            const theme = selectedTheme();
-            if (theme.depthField || theme.depthFields) {
-                const depth = depthSelect.value;
-                addField(list, 'Bodemlaag', (theme.earlier ? earlierDepths : depths)[depth]);
-                addField(list, theme.detail ?? 'Ontgravingsklasse volgens de export', properties[themeField()]);
-                addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
-            }
-            addField(list, 'Bodemfunctieklasse', properties.bfk ?? properties.BFK);
-            if (list.childElementCount) panel.append(list);
-            if (selectedTheme().source === 'zones') {
-                const note = excavationNotes[properties.ZONE_BG?.split('.')[0]];
-                if (note) panel.append(make('p', note, 'warning'));
-            }
-        }
-    }
+    if (showSelectedLayer) panel.append(renderSelectedLayer(point));
     const selected = signalControls.filter(state => state.checkbox.checked);
     if (!selected.length) return;
     panel.append(make('h3', 'Historische signalen'));
