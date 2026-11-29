@@ -74,8 +74,8 @@ button[type=submit] { color: white; background: var(--accent); border-color: var
     right: 10px;
     bottom: 32px;
     z-index: 500;
-    width: min(330px, calc(100% - 82px));
-    max-height: 53%;
+    width: min(390px, calc(100% - 82px));
+    max-height: 68%;
     overflow: auto;
     padding: 12px 15px;
     border: 1px solid var(--line);
@@ -90,7 +90,7 @@ button[type=submit] { color: white; background: var(--accent); border-color: var
 .location ul { padding-left: 17px; margin: 2px 0; }
 #location-context { padding-bottom: 7px; border-bottom: 1px solid var(--line); margin-bottom: 7px; }
 #origin-control { padding-top: 6px; font-size: 0.85rem; }
-.policy-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.policy-table { width: 100%; table-layout: fixed; overflow-wrap: anywhere; border-collapse: collapse; font-size: 0.8rem; }
 .policy-table th, .policy-table td { padding: 5px 4px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 .policy-table th { font-weight: 650; }
 .location .policy-warning { padding: 6px 8px; border-left: 3px solid #996516; background: #fffaef; color: #674b1f; }
