@@ -1,0 +1,399 @@
+import { areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=9';
+import { depths, earlierDepths, regionBounds } from './policy.js?v=5';
+import { signalSources } from './references.js?v=7';
+import { installTransfer } from './transfer.js?v=9';
+
+const maxArea = 25000000;
+const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
+const parcelApi = 'https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/collections/perceel/items';
+const formatArea = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 1 });
+const squareMetres = area => formatArea.format(area) + ' m²';
+
+export function coordinatesOf(latlng) {
+    return [Number(latlng.lng.toFixed(7)), Number(latlng.lat.toFixed(7))];
+}
+
+export function validPoint(point) {
+    const [[south, west], [north, east]] = regionBounds;
+    return Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
+        point[0] >= west - 0.5 && point[0] <= east + 0.5 && point[1] >= south - 0.5 && point[1] <= north + 0.5;
+}
+
+function shapeLabel(feature) {
+    const p = feature.properties ?? {};
+    return [p.kadastrale_gemeente_waarde, p.sectie, p.perceelnummer].filter(Boolean).join(' ') || 'Kadastraal perceel';
+}
+
+async function findParcel(point, id, signal) {
+    const url = new URL(id ? parcelApi + '/' + encodeURIComponent(id) : parcelApi);
+    if (!id) {
+        const [x, y] = point;
+        url.searchParams.set('bbox', [x - 0.00001, y - 0.00001, x + 0.00001, y + 0.00001].join(','));
+        url.searchParams.set('limit', '30');
+    }
+    const response = await fetch(url, { headers: { Accept: 'application/geo+json' }, signal });
+    if (!response.ok) throw new Error('PDOK ' + response.status);
+    const result = await response.json();
+    const features = (id ? [result] : result.features).filter(feature => isPolygon(feature.geometry));
+    const exact = id ? features : features.filter(feature => containsPoint(feature.geometry, point));
+    return exact.length === 1 ? exact[0] : undefined;
+}
+
+export function installTools(context) {
+    const { element, make, map, showLocation, loadData, selectedPolicy } = context;
+    const workspace = element('map-tools');
+    const areaTool = element('area-tool');
+    const areaResult = element('area-results');
+    const areaHelp = element('area-help');
+    const pointResult = element('point-signals');
+    const transferTool = element('transfer-tool');
+    const clip = globalThis.polygonClipping;
+    let tool;
+    let pickMode;
+    let area;
+    let vertices = [];
+    let areaLayer;
+    let hitLayer;
+    let sketch;
+    let parcelRequest;
+    let areaRun = 0;
+    let pointRun = 0;
+
+
+    map.createPane('work-area').style.zIndex = 430;
+    const transfer = installTransfer(context, setPickMode);
+
+    function setPickMode(mode) {
+        pickMode = mode;
+        map.getContainer().classList.toggle('map-pick', Boolean(mode));
+        const actions = {
+            'pick-parcel': 'parcel', 'draw-area': 'draw',
+            'pick-source': 'source', 'pick-destination': 'destination',
+        };
+        for (const [id, name] of Object.entries(actions)) {
+            element(id).setAttribute('aria-pressed', String(mode === name));
+        }
+        element('undo-vertex').hidden = mode !== 'draw';
+        element('finish-area').hidden = mode !== 'draw';
+    }
+
+    function setTool(next) {
+        if (tool === next) return;
+        tool = next;
+        setPickMode(undefined);
+        sketch?.remove();
+        vertices = [];
+        parcelRequest?.abort();
+        workspace.hidden = !next;
+        areaTool.hidden = next !== 'area';
+        transferTool.hidden = next !== 'transfer';
+        element('location-panel').classList.toggle('tool-active', Boolean(next));
+        element('map-tools-title').textContent = next === 'area' ? 'Perceel- en locatiecheck' : 'Grondverzetcheck';
+        if (next === 'area') updateArea();
+    }
+
+    function requestParcel(latlng, id) {
+        parcelRequest?.abort();
+        const controller = new AbortController();
+        parcelRequest = controller;
+        areaHelp.textContent = 'Perceelgrens ophalen bij PDOK…';
+        return findParcel(coordinatesOf(latlng), id, controller.signal).then(feature => {
+            if (controller.signal.aborted) return;
+            if (!feature) {
+                areaHelp.textContent = 'Hier is geen eenduidig perceel gevonden. Klik binnen het perceel of teken een werkvak.';
+                return;
+            }
+            setArea(feature.geometry, shapeLabel(feature), feature.id);
+        }).catch(error => {
+            if (controller.signal.aborted) return;
+            console.error(error);
+            areaHelp.textContent = 'De perceelgrens is niet beschikbaar. Je kunt het werkvak zelf tekenen.';
+        });
+    }
+
+    function activeSketch() {
+        sketch?.remove();
+        sketch = L.featureGroup(vertices.map(([x, y]) =>
+            L.circleMarker([y, x], { pane: 'work-area', radius: 4, color: '#82368b', interactive: false })));
+        if (vertices.length > 1) {
+            sketch.addLayer(L.polyline(vertices.map(([x, y]) => [y, x]), {
+                pane: 'work-area', color: '#82368b', dashArray: '5 3', interactive: false,
+            }));
+        }
+        sketch.addTo(map);
+        element('finish-area').disabled = vertices.length < 3;
+        element('undo-vertex').disabled = !vertices.length;
+    }
+
+    function setArea(geometry, label, id) {
+        const [west, south, east, north] = geometryBounds(geometry);
+        if (!validPoint([west, south]) || !validPoint([east, north]) ||
+            east - west > 0.2 || north - south > 0.13 || polygonArea(geometry) > maxArea) {
+            areaHelp.textContent = 'Kies een kleiner vlak binnen de regio. De maximale oppervlakte is 25 km².';
+            return;
+        }
+        clearArea();
+        area = { geometry, label, id };
+        if (id) map.attributionControl.addAttribution(parcelAttribution);
+        areaLayer = L.geoJSON(geometry, { pane: 'work-area', interactive: false,
+            style: { color: '#722580', weight: 3, fillOpacity: 0.08 } }).addTo(map);
+        map.fitBounds(areaLayer.getBounds(), { padding: [32, 32], maxZoom: 18 });
+        areaHelp.textContent = label + ' · ' + squareMetres(polygonArea(geometry));
+        element('clear-area').hidden = false;
+        updateArea();
+    }
+
+    function clearArea() {
+        if (area?.id) map.attributionControl.removeAttribution(parcelAttribution);
+        area = undefined;
+        areaRun++;
+        areaLayer?.remove();
+        hitLayer?.remove();
+        areaResult.replaceChildren();
+        element('clear-area').hidden = true;
+        areaHelp.textContent = 'Zoek op perceelnummer, kies een perceel op de kaart of teken je werkvak.';
+    }
+
+    function signalYears(hits) {
+        const years = [...new Set(hits.map(({ properties }) => properties?.jaar)
+            .filter(year => /^\d{4}$/.test(String(year))))].sort();
+        if (!years.length) return '';
+        return years.length < 4 ? ' · bronjaar ' + years.join(', ')
+            : ' · bronjaren ' + years[0] + '–' + years.at(-1);
+    }
+
+    function historyHeading(container) {
+        container.replaceChildren(make('h3', 'Historische signalen'));
+        const list = make('ul', '', 'signal-summary');
+        container.append(list);
+        return list;
+    }
+
+    const featureText = count => count + (count === 1 ? ' signaal' : ' signalen');
+
+    async function checkSignals(list, geometry, point, runIsCurrent) {
+        const results = await Promise.all(Object.entries(signalSources).map(async ([key, source]) => {
+            try {
+                const data = await loadData(key, [source.file]);
+                if (!runIsCurrent()) return undefined;
+                const hits = geometry ? areaSignals(data, geometry, clip)
+                    : data.index.at(point, source.type === 'area' ? 0 : 15);
+                return { key, source, hits };
+            } catch (error) {
+                if (!runIsCurrent()) return undefined;
+                console.error(error);
+                return { key, source };
+            }
+        }));
+        if (!runIsCurrent()) return;
+        const highlights = [];
+        list.replaceChildren(...results.map(({ key, source, hits }) => {
+            const row = make('li');
+            row.append(make('strong', source.label));
+            let detail = hits ? 'Geen signaal gevonden in deze bronlaag.' : 'Bronlaag kon niet worden geladen.';
+            if (hits?.length) {
+                detail = featureText(hits.length) + (geometry ? ' in of op de grens van het vlak'
+                    : source.type === 'area' ? ' op het punt' : ' binnen 15 m · dichtstbij ' + Math.round(hits[0].distance) + ' m');
+                detail += signalYears(hits);
+                if (geometry) {
+                    for (const feature of hits) highlights.push({ feature, color: source.color });
+                    const toggle = make('button', 'Toon laag', 'small-action');
+                    toggle.type = 'button';
+                    toggle.addEventListener('click', () => {
+                        const box = document.querySelector('[aria-describedby="status-' + key + '"]');
+                        if (box && !box.checked) {
+                            box.checked = true;
+                            box.dispatchEvent(new Event('change'));
+                        }
+                    });
+                    row.append(toggle);
+                }
+            }
+            row.append(make('p', detail));
+            return row;
+        }));
+        if (!geometry) return;
+        hitLayer?.remove();
+        hitLayer = L.featureGroup(highlights.map(({ feature, color }) => L.geoJSON(feature, {
+            pane: 'work-area', interactive: false,
+            style: { color, weight: 4, fillColor: color, fillOpacity: 0.22 },
+            pointToLayer: (_, latlng) => L.circleMarker(latlng, {
+                pane: 'work-area', interactive: false, radius: 6,
+                color: '#fff', weight: 2, fillColor: color, fillOpacity: 1,
+            }),
+        }))).addTo(map);
+    }
+
+    function pointSignals(latlng) {
+        const run = ++pointRun;
+        pointResult.replaceChildren();
+        if (!latlng) return;
+        const list = historyHeading(pointResult);
+        list.append(make('li', 'Bronlagen laden…'));
+        checkSignals(list, undefined, coordinatesOf(latlng), () => run === pointRun);
+    }
+
+    async function updateArea() {
+        if (!area) return;
+        const run = ++areaRun;
+        const current = () => run === areaRun;
+        areaResult.replaceChildren();
+        if (!clip) {
+            areaResult.append(make('p', 'De ruimtelijke analyse kon niet worden geladen.'));
+            return;
+        }
+        const { geometry } = area;
+        const { theme, name, promise, fieldForDepth } = selectedPolicy();
+        areaResult.append(make('h3', name));
+        const classes = make('div');
+        classes.append(make('p', 'Zones en oppervlakten berekenen…'));
+        const signalPanel = make('section');
+        areaResult.append(classes, signalPanel);
+        const list = historyHeading(signalPanel);
+        list.append(make('li', 'Bronlagen laden…'));
+        checkSignals(list, geometry, undefined, current);
+        try {
+            if (!promise) {
+                classes.replaceChildren(make('p', 'Kies een beschikbare beleidskaart om oppervlakten te berekenen.'));
+                return;
+            }
+            const data = await promise;
+            if (!current()) return;
+            const entries = theme.field ? [['', 'Alle dieptes']] : Object.entries(theme.earlier ? earlierDepths : depths);
+            const rows = [];
+            let overlap = false;
+            for (const [depth, title] of entries) {
+                const field = fieldForDepth(depth);
+                const result = summarizeArea(data, geometry, properties => [
+                    String(properties.ZONE_BG ?? '—'), String(properties[field] || 'Onbekend'),
+                ], clip);
+                rows.push(...result.rows.map(row => [title, ...row.labels, squareMetres(row.area)]));
+                if (result.uncovered > 0.1) rows.push([title, '—', 'Geen kaartvlak', squareMetres(result.uncovered)]);
+                overlap ||= result.overlap > 0.1;
+            }
+            classes.replaceChildren();
+            const table = make('table', '', 'policy-table');
+            const head = table.createTHead().insertRow();
+            for (const label of ['Bodemlaag', 'Bodemzone', 'Klasse', 'Oppervlakte']) {
+                const cell = make('th', label);
+                cell.scope = 'col';
+                head.append(cell);
+            }
+            const body = table.createTBody();
+            for (const values of rows) {
+                const row = body.insertRow();
+                for (const value of values) row.insertCell().textContent = value;
+            }
+            classes.append(table, make('p', 'Oppervlakten berekend uit de beschikbare kaartvlakken.', 'help'));
+            if (overlap) classes.append(make('p', 'Kaartvlakken overlappen. Oppervlakten van verschillende zones of klassen kunnen deels samenvallen.', 'help'));
+        } catch (error) {
+            if (!current()) return;
+            console.error(error);
+            classes.replaceChildren(make('p', 'De oppervlakten konden voor deze kaart niet worden berekend.'));
+        }
+    }
+
+    element('area-tools').addEventListener('click', () => setTool('area'));
+    element('transfer-tools').addEventListener('click', () => setTool('transfer'));
+    element('close-map-tools').addEventListener('click', () => {
+        const opener = tool === 'area' ? 'area-tools' : 'transfer-tools';
+        setTool(undefined);
+        element(opener).focus();
+    });
+    element('clear-area').addEventListener('click', () => {
+        parcelRequest?.abort();
+        clearArea();
+    });
+    element('pick-parcel').addEventListener('click', () => {
+        sketch?.remove();
+        vertices = [];
+        setPickMode('parcel');
+        areaHelp.textContent = 'Klik binnen de grenzen van het gewenste perceel.';
+    });
+    element('draw-area').addEventListener('click', () => {
+        parcelRequest?.abort();
+        vertices = [];
+        setPickMode('draw');
+        activeSketch();
+        areaHelp.textContent = 'Klik langs de grens van het werkvak en kies daarna Tekenwerk afronden.';
+    });
+    element('undo-vertex').addEventListener('click', () => {
+        vertices.pop();
+        activeSketch();
+    });
+    element('finish-area').addEventListener('click', () => {
+        const geometry = workArea(vertices);
+        if (!geometry) {
+            areaHelp.textContent = 'Teken een vlak met minstens drie hoekpunten en zonder kruisende lijnen.';
+            return;
+        }
+        setArea(geometry, 'Ingetekend werkvak');
+        if (area?.geometry !== geometry) return;
+        setPickMode(undefined);
+        sketch?.remove();
+        vertices = [];
+    });
+
+    function selectPoint(latlng, name, type) {
+        if (pickMode === 'source' || pickMode === 'destination') {
+            transfer.select(pickMode, latlng, name);
+            setPickMode(undefined);
+            return;
+        }
+        if (pickMode === 'draw' && !type) {
+            const point = coordinatesOf(latlng);
+            if (vertices.length >= 120) {
+                areaHelp.textContent = 'Het werkvak heeft 120 hoekpunten. Rond de tekening af.';
+            } else if (validPoint(point) && point.join() !== vertices.at(-1)?.join()) {
+                vertices.push(point);
+                activeSketch();
+            }
+            return;
+        }
+        if (pickMode === 'parcel' || type === 'perceel') {
+            setTool('area');
+            setPickMode(undefined);
+            sketch?.remove();
+            vertices = [];
+            requestParcel(latlng);
+            return;
+        }
+        if (pickMode === 'draw') {
+            setPickMode(undefined);
+            sketch?.remove();
+            vertices = [];
+        }
+        setTool(undefined);
+        showLocation(latlng, name);
+    }
+
+    function getAreaLink() {
+        if (!area) return undefined;
+        if (area.id) return { parcel: area.id, center: coordinatesOf(areaLayer.getBounds().getCenter()) };
+        if (area.label === 'Ingetekend werkvak') return { vertices: area.geometry.coordinates[0].slice(0, -1) };
+        return { center: coordinatesOf(areaLayer.getBounds().getCenter()) };
+    }
+
+    async function restoreArea(saved) {
+        if (saved?.vertices?.length && Array.isArray(saved.vertices) && saved.vertices.every(validPoint)) {
+            const geometry = workArea(saved.vertices);
+            if (geometry) {
+                setTool('area');
+                setArea(geometry, 'Ingetekend werkvak');
+                return;
+            }
+        }
+        if (validPoint(saved?.center)) {
+            setTool('area');
+            const [x, y] = saved.center;
+            const id = typeof saved.parcel === 'string' && /^[0-9a-f-]{36}$/i.test(saved.parcel) ? saved.parcel : undefined;
+            await requestParcel(L.latLng(y, x), id);
+        }
+    }
+
+    return {
+        selectPoint, updateArea, pointSignals, getAreaLink, restoreArea,
+        getPrintSections: () => [!areaTool.hidden && area ? areaResult : null, !transferTool.hidden ? element('transfer-results') : null],
+        get areaLabel() { return area && areaHelp.textContent; },
+    };
+}

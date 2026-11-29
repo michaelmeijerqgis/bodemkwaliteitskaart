@@ -23,7 +23,7 @@ function* gridCells([west, south, east, north]) {
     }
 }
 
-function insideRing([x, y], ring) {
+export function insideRing([x, y], ring) {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
         const [x1, y1] = ring[i];

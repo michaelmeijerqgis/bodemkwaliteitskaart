@@ -1,7 +1,10 @@
-import { FeatureIndex } from './geo.js';
+import { FeatureIndex } from './geo.js?v=9';
 import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
-import { transitionColors, transitionStatus } from './transition.js?v=8';
+import { policyInForce, transitionColors, transitionStatus } from './transition.js?v=9';
 import { signalSources } from './references.js?v=7';
+import { installTools } from './location-tools.js?v=9';
+import { installComparison } from './compare.js?v=9';
+import { installShare } from './share.js?v=9';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -31,20 +34,24 @@ const basemapSelect = element('background');
 const photoLayers = { actueel: 'Actueel_orthoHR', '2020': '2020_ortho25', '2016': '2016_ortho25' };
 let basemap;
 
-function changeBasemap() {
+function makeBasemap() {
     const key = basemapSelect.value;
     const photo = photoLayers[key];
     const url = photo
         ? `https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/${photo}/EPSG:3857/{z}/{x}/{y}.jpeg`
         : `https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/${key}/EPSG:3857/{z}/{x}/{y}.png`;
-    const status = element('background-status');
-    status.textContent = '';
-    basemap?.remove();
-    basemap = L.tileLayer(url, {
+    return L.tileLayer(url, {
         maxNativeZoom: 19,
         maxZoom: 20,
         attribution: photo ? 'Luchtfoto © Beeldmateriaal / PDOK' : 'Topografie © Kadaster / PDOK',
     });
+}
+
+function changeBasemap() {
+    const status = element('background-status');
+    status.textContent = '';
+    basemap?.remove();
+    basemap = makeBasemap();
     let tileLoaded = false;
     basemap.on('loading', () => { tileLoaded = false; });
     basemap.on('tileload', () => { tileLoaded = true; status.textContent = ''; });
@@ -90,10 +97,19 @@ const legend = element('legend');
 const retry = element('retry');
 let activePolicy;
 let currentPolicyRequest;
+let activePolicyLoad;
+let tools;
 let policyController;
 let policyData;
 let signalControls = [];
 let activeLocation;
+const followPolicy = element('follow-policy');
+const followStatus = element('follow-policy-status');
+const pairedLayers = [
+    ['toepassing-oud', 'toepassing-maatwerk'],
+    ['ontgraving-oud', 'ontgraving'],
+    ['functie', 'functie-nieuw'],
+];
 const selectedPoint = L.circleMarker([0, 0], {
     radius: 6, color: '#173d36', weight: 3, fillColor: '#ffffff', fillOpacity: 1, interactive: false,
 });
@@ -102,21 +118,28 @@ function selectedTheme() {
     return themes[layerSelect.value];
 }
 
-function themeField() {
-    const theme = selectedTheme();
-    return theme.field ?? theme.depthFields?.[depthSelect.value] ?? `${theme.depthField}${depthSelect.value}`;
+function fieldForDepth(theme, depth) {
+    return theme.field ?? theme.depthFields?.[depth] ?? theme.depthField + depth;
 }
 
-function stylePolicy({ properties }) {
-    const rawValue = properties[themeField()];
-    const value = selectedTheme().earlier ? earlierClass(rawValue) : rawValue;
+function themeField() {
+    return fieldForDepth(selectedTheme(), depthSelect.value);
+}
+
+function styleTheme({ properties }, theme, depth) {
+    const rawValue = properties[fieldForDepth(theme, depth)];
+    const value = theme.earlier ? earlierClass(rawValue) : rawValue;
     return {
         color: '#34433f',
         weight: 0.85,
         opacity: 0.55,
-        fillColor: selectedTheme().colors[value] ?? '#ffffff',
+        fillColor: theme.colors[value] ?? '#ffffff',
         fillOpacity: (100 - Number(opacity.value)) / 100,
     };
+}
+
+function stylePolicy(feature) {
+    return styleTheme(feature, selectedTheme(), depthSelect.value);
 }
 
 function swatch(color, type) {
@@ -204,8 +227,8 @@ function updateDepthOptions(theme) {
     depthSelect.value = Object.hasOwn(options, current) ? current : 'BG';
 }
 
-function viewport() {
-    const box = map.getBounds().pad(0.12);
+function viewport(target = map) {
+    const box = target.getBounds().pad(0.12);
     return [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()];
 }
 
@@ -231,19 +254,27 @@ async function changePolicy() {
     activePolicy?.remove();
     activePolicy = undefined;
     policyData = undefined;
+    activePolicyLoad = undefined;
     retry.hidden = true;
     updateDepthOptions(theme);
     renderTransition();
     element('policy-note').textContent = theme.note ?? '';
     renderLegend();
     renderLocation();
+    if (applicationUnavailable()) {
+        layerStatus.textContent = 'Kaartbeeld maatwerk niet actief in deze stand. Kies een andere kaartlaag of zet Volg geldend beleid uit.';
+        tools?.updateArea();
+        return;
+    }
     if (location.protocol === 'file:' || typeof DecompressionStream !== 'function') {
         layerStatus.textContent = 'Gebruik een actuele browser en open de viewer via GitHub Pages of een lokale HTTP-server.';
         return;
     }
     layerStatus.textContent = 'Beleidskaart laden…';
     try {
-        const data = await loadData(theme.source, kaartbestanden[theme.source], policyController?.signal);
+        activePolicyLoad = loadData(theme.source, kaartbestanden[theme.source], policyController?.signal);
+        tools?.updateArea();
+        const data = await activePolicyLoad;
         if (currentPolicyRequest !== request) return;
         policyData = data;
         activePolicy = L.geoJSON(theme.minZoom ? null : data.features, {
@@ -260,7 +291,38 @@ async function changePolicy() {
     }
 }
 
-layerSelect.addEventListener('change', changePolicy);
+function autoPolicy() {
+    return followPolicy.checked && activeLocation?.municipality &&
+        policyInForce(activeLocation.municipality.code);
+}
+
+function applicationUnavailable() {
+    const policy = autoPolicy();
+    return Boolean(policy?.state === 'new' && layerSelect.value === 'toepassing-maatwerk' && !policy.maatwerk);
+}
+
+function applyFollowPolicy() {
+    const policy = autoPolicy();
+    if (!policy) {
+        followStatus.textContent = followPolicy.checked ? 'Kies een locatie binnen een gemeente om de beleidskaart automatisch te kiezen.' : '';
+        return;
+    }
+    const pair = pairedLayers.find(layers => layers.includes(layerSelect.value));
+    layerSelect.value = pair[Number(policy.state === 'new')];
+    const name = activeLocation.municipality.naam;
+    followStatus.textContent = name + ' · ' + (applicationUnavailable() ? 'Ingangsdatum van nieuw maatwerk nog niet bevestigd.'
+        : policy.state === 'new' ? 'Nieuw beleid (2026)' : 'Beleidskaart 2015-2026');
+}
+
+layerSelect.addEventListener('change', () => {
+    applyFollowPolicy();
+    changePolicy();
+});
+followPolicy.addEventListener('change', () => {
+    applyFollowPolicy();
+    changePolicy();
+    if (activeLocation) locatePolicy(activeLocation);
+});
 retry.addEventListener('click', changePolicy);
 depthSelect.addEventListener('change', () => {
     activePolicy?.setStyle(stylePolicy);
@@ -407,7 +469,7 @@ function cardValues(hits, field) {
 
 function addNewValues(container, state) {
     const depth = depthSelect.value;
-    const sourceIsLocal = origin.value === 'inside';
+    const sourceIsLocal = state.applicationSource === 'toepassing-maatwerk';
     container.append(make('h3', 'Nieuw beleid (2026)'));
     if (!state.application) {
         container.append(make('p', state.applicationError ? 'Nieuwe kaartwaarden konden niet worden opgehaald.' : 'Nieuwe kaartwaarden laden…'));
@@ -442,12 +504,16 @@ function addNewValues(container, state) {
     }
 }
 
+function usesNewPolicy(state) {
+    return followPolicy.checked ? state?.status?.state === 'new' : Boolean(state?.status?.record);
+}
+
 function renderTransition() {
     const state = activeLocation;
     element('location-context').hidden = !state;
     element('location-guidance').hidden = !state?.municipality;
-    const status = state?.status;
-    element('origin-control').hidden = !status?.record;
+    const showNew = usesNewPolicy(state);
+    element('origin-control').hidden = !showNew;
     municipalityInfo.replaceChildren();
     transitionValues.replaceChildren();
     if (!state) return;
@@ -463,7 +529,7 @@ function renderTransition() {
         return;
     }
     municipalityInfo.append(make('strong', state.municipality.naam));
-    if (status.record) {
+    if (showNew) {
         addNewValues(transitionValues, state);
     } else if (state.earlier) {
         addEarlierValues(transitionValues, state.earlier);
@@ -473,8 +539,10 @@ function renderTransition() {
 }
 
 async function updateApplication(state) {
-    if (!state.status?.record) return;
-    const source = origin.value === 'inside' ? 'toepassing-maatwerk' : 'toepassing-generiek';
+    if (!usesNewPolicy(state)) return;
+    const allowMaatwerk = !followPolicy.checked || policyInForce(state.municipality.code).maatwerk;
+    const source = origin.value === 'inside' && allowMaatwerk ? 'toepassing-maatwerk' : 'toepassing-generiek';
+    state.applicationSource = source;
     const point = pointOf(state);
     if (applicationRequest?.source !== source) {
         applicationController?.abort();
@@ -495,7 +563,7 @@ async function updateApplication(state) {
             entry.request,
             areaData('zones'),
         ]);
-        if (activeLocation !== state || applicationRequest !== entry) return;
+        if (activeLocation !== state || applicationRequest !== entry || !usesNewPolicy(state)) return;
         state.application = application.index.at(point);
         state.excavation = excavation.index.at(point);
     } catch (error) {
@@ -514,6 +582,8 @@ async function locatePolicy(state) {
         const matches = municipalities.index.at(point);
         if (matches.length !== 1) {
             state.boundaryState = matches.length ? 'ambiguous' : 'outside';
+            if (followPolicy.checked) followStatus.textContent = matches.length
+                ? 'Kies een punt binnen één gemeente.' : 'Dit punt ligt buiten de gemeentelijke dekking van de viewer.';
             renderTransition();
             renderLocation();
             return;
@@ -521,18 +591,24 @@ async function locatePolicy(state) {
         state.boundaryState = 'ready';
         state.municipality = matches[0].properties;
         state.status = transitionStatus(state.municipality.code);
+        if (followPolicy.checked) {
+            const before = layerSelect.value;
+            applyFollowPolicy();
+            if (before !== layerSelect.value || applicationUnavailable() || !activePolicyLoad) changePolicy();
+        }
         renderTransition();
     } catch (error) {
         if (activeLocation !== state) return;
         console.error(error);
         state.boundaryState = 'error';
+        if (followPolicy.checked) followStatus.textContent = 'Gemeentegrenzen zijn tijdelijk niet beschikbaar.';
         renderTransition();
         renderLocation();
         return;
     }
 
     renderLocation();
-    if (state.status.record) {
+    if (usesNewPolicy(state)) {
         await updateApplication(state);
         return;
     }
@@ -600,40 +676,27 @@ function renderLocation() {
     const coordinates = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
     element('location-label').textContent = name ?? coordinates;
     panel.replaceChildren();
-    const showSelectedLayer = activeLocation.boundaryState !== 'loading' && !activeLocation.status?.record;
+    const showSelectedLayer = activeLocation.boundaryState !== 'loading' && !usesNewPolicy(activeLocation);
     if (showSelectedLayer) panel.append(renderSelectedLayer(point));
-    const selected = signalControls.filter(state => state.checkbox.checked);
-    if (!selected.length) return;
-    panel.append(make('h3', 'Historische signalen'));
-    const list = make('ul');
-    for (const state of selected) {
-        const label = state.source.label;
-        const hits = state.data?.index.at(point, state.source.type === 'area' ? 0 : 15);
-        let detail = 'laag nog niet beschikbaar';
-        if (hits) {
-            detail = hits.length ? `${hits.length} ${hits.length === 1 ? 'signaal' : 'signalen'}` : 'geen signaal in deze laag';
-            if (hits.length && state.source.type !== 'area') {
-                const nearest = hits[0];
-                detail += ` binnen 15 m · dichtstbij ${Math.round(nearest.distance)} m`;
-                if (nearest.properties.jaar != null) detail += ` · bronjaar ${nearest.properties.jaar}`;
-            }
-        }
-        list.append(make('li', `${label} · ${detail}`));
-    }
-    panel.append(list, make('p', 'Voor gebruik van de bodemkwaliteitskaart als milieuverklaring is vooronderzoek nodig.'));
+
 }
 
 function showLocation(latlng, name) {
     activeLocation = { latlng, name, boundaryState: 'loading' };
+    if (followPolicy.checked) followStatus.textContent = 'Gemeente bepalen…';
+    tools?.pointSignals(latlng);
     renderTransition();
     locatePolicy(activeLocation);
     selectedPoint.setLatLng(latlng).addTo(map);
     renderLocation();
 }
-map.on('click', ({ latlng }) => showLocation(latlng));
+map.on('click', ({ latlng }) => tools.selectPoint(latlng));
 element('close-location').addEventListener('click', () => {
     activeLocation = undefined;
+    tools?.pointSignals();
+    applyFollowPolicy();
     selectedPoint.remove();
+    if (!activePolicy) changePolicy();
     renderTransition();
     renderLocation();
 });
@@ -670,10 +733,10 @@ searchForm.addEventListener('submit', async event => {
             button.addEventListener('click', () => {
                 const latlng = L.latLng(Number(point[2]), Number(point[1]));
                 map.setView(latlng, hit.type === 'woonplaats' ? 14 : 17);
-                showLocation(latlng, hit.weergavenaam);
+                tools.selectPoint(latlng, hit.weergavenaam, hit.type);
                 address.value = hit.weergavenaam;
                 results.replaceChildren();
-                searchStatus.textContent = 'Locatie op de kaart gemarkeerd.';
+                searchStatus.textContent = 'Zoekresultaat geselecteerd.';
                 address.focus();
             });
             option.append(button);
@@ -689,4 +752,48 @@ searchForm.addEventListener('submit', async event => {
 });
 
 createSignals();
+const context = { element, make, map, showLocation, loadData, areaData };
+tools = installTools({
+    ...context,
+    selectedPolicy: () => {
+        const theme = selectedTheme();
+        return {
+            theme, name: layerSelect.selectedOptions[0].label,
+            promise: applicationUnavailable() ? undefined
+                : activePolicyLoad ?? areaData(theme.source),
+            fieldForDepth: depth => fieldForDepth(theme, depth),
+        };
+    },
+});
+installComparison({
+    ...context, makeBasemap, themes, viewport, styleTheme, swatch,
+    selection: () => ({ layer: layerSelect.value, depth: depthSelect.value, point: activeLocation?.latlng }),
+});
+const sharing = installShare({
+    ...context, tools, signals: signalControls,
+    settings: () => ({
+        layer: layerSelect.value, depth: depthSelect.value, background: basemapSelect.value,
+        opacity: Number(opacity.value), transition: transitionToggle.checked, follow: followPolicy.checked,
+        origin: origin.value, active: activeLocation,
+    }),
+    setOptions: state => {
+        if (Object.hasOwn(themes, state.layer)) layerSelect.value = state.layer;
+        if ([...basemapSelect.options].some(option => option.value === state.background)) {
+            basemapSelect.value = state.background;
+            changeBasemap();
+        }
+        if (Number.isFinite(state.opacity)) {
+            opacity.value = Math.max(0, Math.min(90, state.opacity));
+            element('opacity-value').value = opacity.value + '%';
+        }
+        if ([...origin.options].some(option => option.value === state.origin)) origin.value = state.origin;
+        followPolicy.checked = state.follow === true;
+        applyFollowPolicy();
+        transitionToggle.checked = state.transition === true;
+        if (transitionToggle.checked) transitionToggle.dispatchEvent(new Event('change'));
+        updateDepthOptions(selectedTheme());
+        if ([...depthSelect.options].some(option => option.value === state.depth)) depthSelect.value = state.depth;
+    },
+});
+sharing.restore();
 changePolicy();

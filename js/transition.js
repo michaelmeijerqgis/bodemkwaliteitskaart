@@ -46,3 +46,8 @@ export function maatwerkStatus(record, today = localDate.format(new Date())) {
         'Nieuw maatwerk treedt in werking op ';
     return prefix + dateText(record.maatwerkEffective) + '.';
 }
+
+export function policyInForce(code, today = localDate.format(new Date())) {
+    const { record, state } = transitionStatus(code, today);
+    return { state, maatwerk: Boolean(record?.maatwerkEffective && record.maatwerkEffective <= today) };
+}

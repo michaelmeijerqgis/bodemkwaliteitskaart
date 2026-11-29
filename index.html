@@ -6,11 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=8">
+    <link rel="stylesheet" href="css/viewer.css?v=9">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
-    <script type="module" src="js/viewer.js?v=8"></script>
+    <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
+    <script type="module" src="js/viewer.js?v=9"></script>
 </head>
 <body>
     <header class="app-header">
@@ -51,6 +52,10 @@
 
             <section class="settings">
                 <h2>Beleidskaart</h2>
+                <label class="signal-choice" for="follow-policy">
+                    <input type="checkbox" id="follow-policy"> Volg geldend beleid
+                </label>
+                <p id="follow-policy-status" class="status" role="status"></p>
                 <label for="layer">Kaartlaag</label>
                 <select id="layer">
                     <option value="toepassing-oud">Toepassing (oud beleid 2015-2026)</option>
@@ -84,6 +89,19 @@
                 </div>
             </details>
 
+            <details class="settings" open>
+                <summary>Kaarttools</summary>
+                <div class="tool-buttons">
+                    <button id="area-tools" type="button">Perceel- en locatiecheck</button>
+                    <button id="transfer-tools" type="button">Grondverzetcheck</button>
+                    <button id="compare-open" type="button">Vergelijk oud en nieuw</button>
+                    <button id="share-view" type="button">Kopieer kaartlink</button>
+                    <button id="print-map" type="button">Kaartblad afdrukken</button>
+                </div>
+                <p id="share-status" class="status" role="status"></p>
+                <input id="share-link" type="url" readonly aria-label="Kaartlink" hidden>
+            </details>
+
             <section class="settings">
                 <h2>Achtergrond</h2>
                 <label class="sr-only" for="background">Achtergrondkaart</label>
@@ -107,6 +125,62 @@
 
         <section class="map-workspace" aria-label="Kaart en locatie-informatie">
             <div id="map" aria-label="Kaart van Noord-Holland Noord"></div>
+            <div id="map-tools" class="map-tools" hidden>
+                <div class="location-header">
+                    <h2 id="map-tools-title"></h2>
+                    <button id="close-map-tools" type="button" aria-label="Kaarttool sluiten">×</button>
+                </div>
+                <section id="area-tool" hidden>
+                    <div class="tool-buttons">
+                        <button id="pick-parcel" type="button" aria-pressed="false">Kies perceel op kaart</button>
+                        <button id="draw-area" type="button" aria-pressed="false">Teken werkvak</button>
+                        <button id="undo-vertex" type="button" hidden>Laatste punt weg</button>
+                        <button id="finish-area" type="button" hidden>Tekenwerk afronden</button>
+                        <button id="clear-area" type="button" hidden>Vlak wissen</button>
+                    </div>
+                    <p id="area-help" class="help">Zoek op perceelnummer, kies een perceel op de kaart of teken je werkvak.</p>
+                    <div id="area-results" aria-live="polite"></div>
+                </section>
+                <section id="transfer-tool" hidden>
+                    <div class="tool-buttons">
+                        <button id="pick-source" type="button" aria-pressed="false">Kies herkomst</button>
+                        <button id="pick-destination" type="button" aria-pressed="false">Kies bestemming</button>
+                        <button id="clear-transfer" type="button" hidden>Locaties wissen</button>
+                    </div>
+                    <p id="transfer-help" class="help" role="status">Wijs herkomst en bestemming aan of gebruik de zoekbalk.</p>
+                    <div class="transfer-fields">
+                        <label for="transfer-new-depth">Bodemlaag nieuw beleid
+                            <select id="transfer-new-depth">
+                                <option value="BG">Bovengrond · 0–0,5 m-mv</option>
+                                <option value="TL">Tussenlaag · 0,5–1,0 m-mv</option>
+                                <option value="OG">Ondergrond · 1,0–2,0 m-mv</option>
+                            </select>
+                        </label>
+                        <label for="transfer-old-depth">Bodemlaag beleidskaart 2015-2026
+                            <select id="transfer-old-depth">
+                                <option value="BG">Bovengrond</option>
+                                <option value="OG">Ondergrond</option>
+                            </select>
+                        </label>
+                        <label for="transfer-origin">Herkomst van de grond
+                            <select id="transfer-origin">
+                                <option value="unknown">Nog te bepalen</option>
+                                <option value="inside">Binnen het aangewezen bodembeheergebied</option>
+                                <option value="outside">Buiten het aangewezen bodembeheergebied</option>
+                            </select>
+                        </label>
+                        <label for="transfer-use">Gebruik van de bestemming
+                            <select id="transfer-use">
+                                <option value="unknown">Nog te bepalen</option>
+                                <option value="regular">Overig gebruik</option>
+                                <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div id="transfer-results" aria-live="polite"></div>
+                </section>
+            </div>
+            <div id="print-details" class="print-only"></div>
             <button id="reset-view" type="button" class="map-action">Hele regio</button>
             <aside id="location-panel" class="location" aria-labelledby="location-title">
                 <div class="location-header">
@@ -130,9 +204,51 @@
                 <div id="location-content" aria-live="polite">
                     <p>Klik op de kaart of zoek een locatie.</p>
                 </div>
+                <div id="point-signals"></div>
                 <p id="location-guidance" class="policy-warning" hidden>Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.</p>
             </aside>
         </section>
     </main>
+    <dialog id="compare-dialog" aria-labelledby="compare-title">
+        <div class="compare-toolbar">
+            <h2 id="compare-title">Vergelijk oud en nieuw</h2>
+            <form method="dialog"><button aria-label="Vergelijking sluiten">Sluiten</button></form>
+            <label for="compare-theme">Kaarttype
+                <select id="compare-theme">
+                    <option value="toepassing">Toepassing</option>
+                    <option value="ontgraving">Ontgraving</option>
+                    <option value="functie">Bodemfunctieklasse</option>
+                </select>
+            </label>
+            <p class="help">Beide kaarten bewegen mee. Kies per kaart de diepte uit de bronkaart.</p>
+        </div>
+        <div class="compare-grid">
+            <section aria-labelledby="compare-old-title">
+                <h3 id="compare-old-title">Beleidskaart 2015-2026</h3>
+                <label for="compare-old-depth">Bodemlaag
+                    <select id="compare-old-depth">
+                        <option value="BG">Bovengrond</option>
+                        <option value="OG">Ondergrond</option>
+                    </select>
+                </label>
+                <div id="compare-old-map" class="compare-map" aria-label="Kaart 2015-2026"></div>
+                <p id="compare-old-status" class="status" role="status"></p>
+                <ul id="compare-old-legend" class="legend compare-legend"></ul>
+            </section>
+            <section aria-labelledby="compare-new-title">
+                <h3 id="compare-new-title">Nieuw beleid (2026)</h3>
+                <label for="compare-new-depth">Bodemlaag
+                    <select id="compare-new-depth">
+                        <option value="BG">Bovengrond · 0–0,5 m-mv</option>
+                        <option value="TL">Tussenlaag · 0,5–1,0 m-mv</option>
+                        <option value="OG">Ondergrond · 1,0–2,0 m-mv</option>
+                    </select>
+                </label>
+                <div id="compare-new-map" class="compare-map" aria-label="Nieuwe kaart 2026"></div>
+                <p id="compare-new-status" class="status" role="status"></p>
+                <ul id="compare-new-legend" class="legend compare-legend"></ul>
+            </section>
+        </div>
+    </dialog>
 </body>
 </html>
