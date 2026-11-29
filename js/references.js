@@ -9,8 +9,3 @@ export const signalSources = {
         file: 'historische_fruitteelt.geojson.gz', label: 'Historische fruitteelt', color: '#8d4166', type: 'area',
     },
 };
-
-export const referenceMaps = [
-    { label: 'Ontgravingskaarten', url: 'kaarten/ontgravingskaarten.pdf' },
-    { label: 'Toepassingskaarten maatwerk', url: 'kaarten/toepassingskaarten-maatwerk.pdf' },
-];

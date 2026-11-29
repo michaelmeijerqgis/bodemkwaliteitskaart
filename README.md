@@ -8,7 +8,7 @@ De interactieve ontgravingskaart gebruikt de velden `OntgrBG`, `OntgrTL` en `Ont
 
 De diepte-intervallen en beleidsverwijzingen komen uit de Handreiking bodembeheer (`R002-1301407ESM-V03-sss-NL`, 26 juni 2026), het technisch rapport (`R001-1301407HRO-V03-sss-NL`, 26 juni 2026) en de kaartbijlagen. Gebruik voor grondverzet de vastgestelde stukken en het vooronderzoek.
 
-De toepassingsklassen per diepte komen rechtstreeks uit de meegeleverde velden voor generieke toepassing en maatwerk. De geometrieën zijn naar WGS 84 omgezet en voor de webkaart geëxporteerd op zeven decimalen. De maatwerkkaarten zijn ook als PDF beschikbaar onder Kaartbijlagen. Het landelijke toepassingsbeeld wordt alleen gebruikt voor locatie-informatie bij onbekende herkomst of herkomst van buiten het aangewezen gebied.
+De toepassingsklassen per diepte komen rechtstreeks uit de meegeleverde velden voor generieke toepassing en maatwerk. De geometrieën zijn naar WGS 84 omgezet en voor de webkaart geëxporteerd op zeven decimalen. Het landelijke toepassingsbeeld wordt alleen gebruikt voor locatie-informatie bij onbekende herkomst of herkomst van buiten het aangewezen gebied.
 
 ## Overgang per gemeente
 

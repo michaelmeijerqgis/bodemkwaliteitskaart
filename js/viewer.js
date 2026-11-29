@@ -1,7 +1,7 @@
 import { FeatureIndex } from './geo.js';
 import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
-import { maatwerkStatus, transitionColors, transitionStatus } from './transition.js?v=6';
-import { referenceMaps, signalSources } from './references.js?v=4';
+import { transitionColors, transitionStatus } from './transition.js?v=6';
+import { signalSources } from './references.js?v=7';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -188,7 +188,6 @@ function updateDepthOptions(theme) {
         return option;
     }));
     depthSelect.value = Object.hasOwn(options, current) ? current : 'BG';
-    element('depth-control').hidden = !theme.depthField && !theme.depthFields && !referenceMaps.length;
 }
 
 function viewport() {
@@ -220,7 +219,6 @@ async function changePolicy() {
     policyData = undefined;
     retry.hidden = true;
     updateDepthOptions(theme);
-    renderReferences();
     renderTransition();
     element('policy-note').textContent = theme.note ??
         'Kaartbeeld uit de QGIS-export. Controleer bij grondverzet de vastgestelde kaart en lokale regels.';
@@ -253,7 +251,6 @@ layerSelect.addEventListener('change', changePolicy);
 retry.addEventListener('click', changePolicy);
 depthSelect.addEventListener('change', () => {
     activePolicy?.setStyle(stylePolicy);
-    renderReferences();
     renderLocation();
     renderTransition();
 });
@@ -338,26 +335,13 @@ function createSignals() {
     element('signal-controls').hidden = signalControls.length === 0;
 }
 
-function renderReferences() {
-    const section = element('map-references');
-    section.hidden = referenceMaps.length === 0;
-    element('reference-links').replaceChildren(...referenceMaps.map(({ url, label }) => {
-        const link = make('a', `${label} (PDF)`);
-        const depthPage = { BG: 1, TL: 2, OG: 3 }[depthSelect.value];
-        link.href = `${url}#page=${depthPage}`;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        return link;
-    }));
-}
-
 function addField(list, label, value) {
     if (value == null || value === '') return;
     list.append(make('dt', label), make('dd', value));
 }
 
 const origin = element('origin');
-const transitionSummary = element('transition-summary');
+const municipalityInfo = element('municipality-info');
 const transitionValues = element('transition-values');
 let applicationRequest;
 let applicationController;
@@ -411,8 +395,7 @@ function cardValues(hits, field) {
 function addNewValues(container, state) {
     const depth = depthSelect.value;
     const sourceIsLocal = origin.value === 'inside';
-    const kind = sourceIsLocal ? 'maatwerk' : 'landelijk uitgangspunt';
-    container.append(make('h3', 'Nieuwe kaart · ' + kind));
+    container.append(make('h3', 'Nieuw beleid (2026)'));
     if (!state.application) {
         container.append(make('p', state.applicationError ? 'Nieuwe kaartwaarden konden niet worden opgehaald.' : 'Nieuwe kaartwaarden laden…'));
         return;
@@ -425,7 +408,8 @@ function addNewValues(container, state) {
     const rows = [
         ['Bodemlaag', depths[depth]],
         ['Ontgravingsklasse', cardValues(state.excavation, 'Ontgr' + depth)],
-        ['Toepassingsklasse', cardValues(state.application, 'Toepas' + depth)],
+        [sourceIsLocal ? 'Toepassingsklasse' : 'Toepassingsklasse (landelijk uitgangspunt)',
+            cardValues(state.application, 'Toepas' + depth)],
         ['Ontvangende bodemkwaliteit', cardValues(state.application, 'Ontvang' + depth)],
         ['Bodemfunctieklasse', cardValues(state.application, 'bfk')],
         ['Bodemzone', cardValues(state.application, 'ZONE_BG') || cardValues(state.excavation, 'ZONE_BG')],
@@ -441,7 +425,7 @@ function addNewValues(container, state) {
     }
     container.append(table);
     if (sourceIsLocal) {
-        container.append(make('p', 'Controleer bij toepassing de ingangsdatum en voorwaarden van het maatwerk.'));
+        container.append(make('p', 'Controleer voor toepassing de voorwaarden in het geldende omgevingsplan.'));
     }
 }
 
@@ -450,7 +434,7 @@ function renderTransition() {
     element('location-context').hidden = !state;
     const status = state?.status;
     element('origin-control').hidden = !status?.record;
-    transitionSummary.replaceChildren();
+    municipalityInfo.replaceChildren();
     transitionValues.replaceChildren();
     if (!state) return;
 
@@ -458,24 +442,13 @@ function renderTransition() {
         const labels = {
             loading: 'Gemeente bepalen…',
             error: 'Gemeentegrenzen konden niet worden geladen.',
-            outside: 'Geen gemeente gevonden binnen dit overgangsoverzicht.',
+            outside: 'Geen gemeente gevonden binnen het kaartgebied.',
             ambiguous: 'Dit punt ligt op meerdere gemeentevlakken. Kies een punt binnen één gemeente.',
         };
-        transitionSummary.append(make('p', labels[state.boundaryState]));
+        municipalityInfo.append(make('p', labels[state.boundaryState]));
         return;
     }
-    transitionSummary.append(make('strong', state.municipality.naam));
-    transitionSummary.append(make('p', status.text, 'policy-warning'));
-    if (status.record) {
-        transitionSummary.append(make('p', maatwerkStatus(status.record)));
-        if (status.record.source) {
-            const link = make('a', 'Gemeentelijk omgevingsplan');
-            link.href = status.record.source;
-            link.target = '_blank';
-            link.rel = 'noopener';
-            transitionSummary.append(link);
-        }
-    }
+    municipalityInfo.append(make('strong', state.municipality.naam));
     if (status.record) {
         addNewValues(transitionValues, state);
     } else if (state.earlier) {
@@ -483,7 +456,7 @@ function renderTransition() {
     } else {
         transitionValues.append(make('p', state.earlierError ? 'Eerdere kaartwaarden konden niet worden opgehaald.' : 'Eerdere kaartwaarden laden…'));
     }
-    transitionValues.append(make('p', 'Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan. Dit gebruik is niet op de kaart ingetekend.', 'policy-warning'));
+    transitionValues.append(make('p', 'Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.', 'policy-warning'));
 }
 
 async function updateApplication(state) {
@@ -689,5 +662,4 @@ searchForm.addEventListener('submit', async event => {
 });
 
 createSignals();
-renderReferences();
 changePolicy();
