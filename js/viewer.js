@@ -1,6 +1,6 @@
 import { FeatureIndex } from './geo.js?v=9';
 import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
-import { policyInForce, transitionColors, transitionStatus } from './transition.js?v=9';
+import { transitionColors, transitionStatus } from './transition.js?v=10';
 import { signalSources } from './references.js?v=7';
 import { installTools } from './location-tools.js?v=9';
 import { installComparison } from './compare.js?v=9';
@@ -261,11 +261,6 @@ async function changePolicy() {
     element('policy-note').textContent = theme.note ?? '';
     renderLegend();
     renderLocation();
-    if (applicationUnavailable()) {
-        layerStatus.textContent = 'Kaartbeeld maatwerk niet actief in deze stand. Kies een andere kaartlaag of zet Volg geldend beleid uit.';
-        tools?.updateArea();
-        return;
-    }
     if (location.protocol === 'file:' || typeof DecompressionStream !== 'function') {
         layerStatus.textContent = 'Gebruik een actuele browser en open de viewer via GitHub Pages of een lokale HTTP-server.';
         return;
@@ -291,18 +286,8 @@ async function changePolicy() {
     }
 }
 
-function autoPolicy() {
-    return followPolicy.checked && activeLocation?.municipality &&
-        policyInForce(activeLocation.municipality.code);
-}
-
-function applicationUnavailable() {
-    const policy = autoPolicy();
-    return Boolean(policy?.state === 'new' && layerSelect.value === 'toepassing-maatwerk' && !policy.maatwerk);
-}
-
 function applyFollowPolicy() {
-    const policy = autoPolicy();
+    const policy = followPolicy.checked && activeLocation?.status;
     if (!policy) {
         followStatus.textContent = followPolicy.checked ? 'Kies een locatie binnen een gemeente om de beleidskaart automatisch te kiezen.' : '';
         return;
@@ -310,8 +295,7 @@ function applyFollowPolicy() {
     const pair = pairedLayers.find(layers => layers.includes(layerSelect.value));
     layerSelect.value = pair[Number(policy.state === 'new')];
     const name = activeLocation.municipality.naam;
-    followStatus.textContent = name + ' · ' + (applicationUnavailable() ? 'Ingangsdatum van nieuw maatwerk nog niet bevestigd.'
-        : policy.state === 'new' ? 'Nieuw beleid (2026)' : 'Beleidskaart 2015-2026');
+    followStatus.textContent = name + ' · ' + policy.label;
 }
 
 layerSelect.addEventListener('change', () => {
@@ -505,7 +489,7 @@ function addNewValues(container, state) {
 }
 
 function usesNewPolicy(state) {
-    return followPolicy.checked ? state?.status?.state === 'new' : Boolean(state?.status?.record);
+    return state?.status?.state === 'new';
 }
 
 function renderTransition() {
@@ -540,8 +524,7 @@ function renderTransition() {
 
 async function updateApplication(state) {
     if (!usesNewPolicy(state)) return;
-    const allowMaatwerk = !followPolicy.checked || policyInForce(state.municipality.code).maatwerk;
-    const source = origin.value === 'inside' && allowMaatwerk ? 'toepassing-maatwerk' : 'toepassing-generiek';
+    const source = origin.value === 'inside' ? 'toepassing-maatwerk' : 'toepassing-generiek';
     state.applicationSource = source;
     const point = pointOf(state);
     if (applicationRequest?.source !== source) {
@@ -594,7 +577,7 @@ async function locatePolicy(state) {
         if (followPolicy.checked) {
             const before = layerSelect.value;
             applyFollowPolicy();
-            if (before !== layerSelect.value || applicationUnavailable() || !activePolicyLoad) changePolicy();
+            if (before !== layerSelect.value || !activePolicyLoad) changePolicy();
         }
         renderTransition();
     } catch (error) {
@@ -759,8 +742,7 @@ tools = installTools({
         const theme = selectedTheme();
         return {
             theme, name: layerSelect.selectedOptions[0].label,
-            promise: applicationUnavailable() ? undefined
-                : activePolicyLoad ?? areaData(theme.source),
+            promise: activePolicyLoad ?? areaData(theme.source),
             fieldForDepth: depth => fieldForDepth(theme, depth),
         };
     },

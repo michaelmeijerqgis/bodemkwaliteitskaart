@@ -11,7 +11,7 @@
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=9"></script>
+    <script type="module" src="js/viewer.js?v=10"></script>
 </head>
 <body>
     <header class="app-header">
@@ -53,8 +53,9 @@
             <section class="settings">
                 <h2>Beleidskaart</h2>
                 <label class="signal-choice" for="follow-policy">
-                    <input type="checkbox" id="follow-policy"> Volg geldend beleid
+                    <input type="checkbox" id="follow-policy" aria-describedby="follow-policy-help"> Volg geldend beleid
                 </label>
+                <p id="follow-policy-help" class="help">Kiest de beleidskaart op basis van de vaststelling per gemeente.</p>
                 <p id="follow-policy-status" class="status" role="status"></p>
                 <label for="layer">Kaartlaag</label>
                 <select id="layer">

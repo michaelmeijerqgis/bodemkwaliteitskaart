@@ -16,24 +16,14 @@ export const transitions = {
 
 export const transitionColors = {
     'Beleidskaart 2015-2026': '#354359',
-    'Vastgesteld · ingangsdatum kaart open': '#ac4900',
-    'Nieuwe kaart in werking': '#006847',
+    Vastgesteld: '#006847',
 };
 
 export function transitionStatus(code, today = localDate.format(new Date())) {
     const record = transitions[code];
-    if (record?.cardEffective && record.cardEffective <= today) {
-        return { record, state: 'new', label: 'Nieuwe kaart in werking',
-            text: 'Nieuwe kaart in werking sinds ' + dateText(record.cardEffective) + '.' };
-    }
-    if (record?.adopted) {
-        return { record, state: 'pending', label: 'Vastgesteld · ingangsdatum kaart open',
-            text: 'Nieuwe bodemkwaliteitskaart en bodemfunctieklassenkaart vastgesteld op ' + dateText(record.adopted) + '. ' +
-                (record.cardEffective ? 'Kaart treedt in werking op ' + dateText(record.cardEffective) + '.' :
-                    'Ingangsdatum van de kaart nog te bevestigen.') };
-    }
-    return { record, state: 'earlier', label: 'Beleidskaart 2015-2026',
-        text: 'Overstap op de nieuwe kaart nog niet geregistreerd.' };
+    return record?.adopted && record.adopted <= today
+        ? { state: 'new', label: 'Vastgesteld' }
+        : { state: 'earlier', label: 'Beleidskaart 2015-2026' };
 }
 
 function dateText(iso) {
@@ -48,6 +38,10 @@ export function maatwerkStatus(record, today = localDate.format(new Date())) {
 }
 
 export function policyInForce(code, today = localDate.format(new Date())) {
-    const { record, state } = transitionStatus(code, today);
-    return { state, maatwerk: Boolean(record?.maatwerkEffective && record.maatwerkEffective <= today) };
+    const record = transitions[code];
+    const cardInForce = record?.cardEffective && record.cardEffective <= today;
+    return {
+        state: cardInForce ? 'new' : 'earlier',
+        maatwerk: Boolean(record?.maatwerkEffective && record.maatwerkEffective <= today),
+    };
 }
