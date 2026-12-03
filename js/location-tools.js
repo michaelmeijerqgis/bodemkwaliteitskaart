@@ -1,12 +1,13 @@
 import { areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=9';
 import { depths, earlierDepths, regionBounds } from './policy.js?v=5';
-import { signalSources } from './references.js?v=7';
+import { signalSources } from './references.js?v=11';
 import { installTransfer } from './transfer.js?v=9';
 
 const maxArea = 25000000;
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
 const parcelApi = 'https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/collections/perceel/items';
 const formatArea = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 1 });
+const formatDepth = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 3 });
 const squareMetres = area => formatArea.format(area) + ' m²';
 
 export function coordinatesOf(latlng) {
@@ -162,14 +163,51 @@ export function installTools(context) {
             : ' · bronjaren ' + years[0] + '–' + years.at(-1);
     }
 
-    function historyHeading(container) {
-        container.replaceChildren(make('h3', 'Historische signalen'));
+    function signalHeading(container) {
+        container.replaceChildren(make('h3', 'Bodemsignalen'));
         const list = make('ul', '', 'signal-summary');
         container.append(list);
         return list;
     }
 
     const featureText = count => count + (count === 1 ? ' signaal' : ' signalen');
+
+    function signalField(properties, field) {
+        if (field === 'diepte') {
+            const { diepte_van, diepte_tot } = properties;
+            if (Number.isFinite(diepte_van) && Number.isFinite(diepte_tot)) {
+                return formatDepth.format(diepte_van) + '–' + formatDepth.format(diepte_tot) + ' m-mv';
+            }
+            return undefined;
+        }
+        const value = properties[field];
+        if (value && ['geregistreerd', 'begin', 'einde'].includes(field)) return value.split('-').reverse().join('-');
+        if (field === 'maatregel' && !value) return 'Type niet ingevuld';
+        return value;
+    }
+
+    function signalRecords(source, hits) {
+        const details = make('details', '', 'signal-records');
+        details.append(make('summary', hits.length === 1 ? 'Bekijk kaartgegevens' : 'Bekijk ' + hits.length + ' registraties'));
+        const renderRecords = () => {
+            for (const [index, { properties }] of hits.entries()) {
+                const item = make('div', '', 'signal-record');
+                if (hits.length > 1) item.append(make('strong', source.recordTitle + ' ' + (index + 1)));
+                const fields = make('dl', '', 'selected-layer-fields');
+                for (const [key, label] of source.fields) {
+                    const value = signalField(properties, key);
+                    if (value) fields.append(make('dt', label), make('dd', value));
+                }
+                item.append(fields.childElementCount ? fields : make('p', 'Geen kenmerken ingevuld.'));
+                details.append(item);
+            }
+            if (source.recordNote) details.append(make('p', source.recordNote, 'help'));
+        };
+        details.addEventListener('toggle', () => {
+            if (details.open && details.childElementCount === 1) renderRecords();
+        });
+        return details;
+    }
 
     async function checkSignals(list, geometry, point, runIsCurrent) {
         const results = await Promise.all(Object.entries(signalSources).map(async ([key, source]) => {
@@ -192,8 +230,9 @@ export function installTools(context) {
             row.append(make('strong', source.label));
             let detail = hits ? 'Geen signaal gevonden in deze bronlaag.' : 'Bronlaag kon niet worden geladen.';
             if (hits?.length) {
-                detail = featureText(hits.length) + (geometry ? ' in of op de grens van het vlak'
-                    : source.type === 'area' ? ' op het punt' : ' binnen 15 m · dichtstbij ' + Math.round(hits[0].distance) + ' m');
+                const count = source.fields ? hits.length + (hits.length === 1 ? ' vlak' : ' vlakken') : featureText(hits.length);
+                detail = count + (geometry ? (source.fields ? ' met overlap in het werkvak' : ' in of op de grens van het vlak')
+                    : source.type === 'area' ? ' op deze locatie' : ' binnen 15 m · dichtstbij ' + Math.round(hits[0].distance) + ' m');
                 detail += signalYears(hits);
                 if (geometry) {
                     for (const feature of hits) highlights.push({ feature, color: source.color });
@@ -210,6 +249,7 @@ export function installTools(context) {
                 }
             }
             row.append(make('p', detail));
+            if (source.fields && hits?.length) row.append(signalRecords(source, hits));
             return row;
         }));
         if (!geometry) return;
@@ -228,7 +268,7 @@ export function installTools(context) {
         const run = ++pointRun;
         pointResult.replaceChildren();
         if (!latlng) return;
-        const list = historyHeading(pointResult);
+        const list = signalHeading(pointResult);
         list.append(make('li', 'Bronlagen laden…'));
         checkSignals(list, undefined, coordinatesOf(latlng), () => run === pointRun);
     }
@@ -249,7 +289,7 @@ export function installTools(context) {
         classes.append(make('p', 'Zones en oppervlakten berekenen…'));
         const signalPanel = make('section');
         areaResult.append(classes, signalPanel);
-        const list = historyHeading(signalPanel);
+        const list = signalHeading(signalPanel);
         list.append(make('li', 'Bronlagen laden…'));
         checkSignals(list, geometry, undefined, current);
         try {

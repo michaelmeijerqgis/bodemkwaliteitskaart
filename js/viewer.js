@@ -1,10 +1,10 @@
 import { FeatureIndex } from './geo.js?v=9';
 import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
 import { transitionColors, transitionStatus } from './transition.js?v=10';
-import { signalSources } from './references.js?v=7';
-import { installTools } from './location-tools.js?v=9';
+import { signalSources } from './references.js?v=11';
+import { installTools } from './location-tools.js?v=11';
 import { installComparison } from './compare.js?v=9';
-import { installShare } from './share.js?v=9';
+import { installShare } from './share.js?v=11';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -328,7 +328,7 @@ function signalStyle(source) {
         weight: source.type === 'area' ? 2 : 2.5,
         fillColor: source.color,
         fillOpacity: 0.18,
-        dashArray: source.type === 'area' ? '5 4' : null,
+        dashArray: source.dashArray ?? null,
     };
 }
 
@@ -386,7 +386,13 @@ function createSignals() {
         message.setAttribute('role', 'status');
         const state = { key, source, checkbox, message };
         const label = make('label', '', 'signal-choice');
-        label.append(checkbox, swatch(source.color, source.type), make('span', source.label));
+        const symbol = swatch(source.color, source.type);
+        if (source.type === 'area') {
+            symbol.style.borderColor = source.color;
+            symbol.style.borderStyle = source.dashArray ? 'dashed' : 'solid';
+            symbol.style.backgroundColor = source.color + '2e';
+        }
+        label.append(checkbox, symbol, make('span', source.label));
         container.append(label, message);
         checkbox.addEventListener('change', () => changeSignal(state));
         return state;

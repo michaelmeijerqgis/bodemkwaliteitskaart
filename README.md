@@ -16,9 +16,11 @@ Via Overgangsrecht locaties BKK kan de gemeentelijke kaartstatus boven elke bele
 
 De oude toepassingskaart wordt ingekleurd op basis van de nota en de oude ontgravingskaart op basis van de bodemkwaliteitskaart. Voor de eerdere kaart toont de viewer `BKK_OBG` en `BKK_OOG` voor ontgraving, `BKK_TBG` en `BKK_TOG` voor toepassing volgens de kaart en `NOTA_TBG` en `NOTA_TOG` voor toepassing volgens de toenmalige nota. De eerdere ondergrondklasse wordt niet aan nieuwe diepte-intervallen gekoppeld.
 
-## Historische signalen
+## Bodemsignalen
 
-De signaleringslagen staan in `data/`. De kaart toont aangevinkte lagen vanaf zoomniveau 12. De locatie-informatie bevraagt alle beschikbare signaallagen. Een punt wordt gecontroleerd op overlap met fruitteelt of op gedempte sloten en oude dammen binnen ongeveer 15 meter. De perceel- en locatiecheck gebruikt de geselecteerde grens voor de ruimtelijke analyse. Het bronjaar is alleen opgenomen waar het in de bronlaag aanwezig is. De viewer gebruikt geen gerapporteerde onderzoeksstatus om een locatie te beoordelen.
+De signaleringslagen staan in `data/`. De kaart toont aangevinkte lagen vanaf zoomniveau 12. De locatie-informatie bevraagt alle beschikbare signaallagen. Een punt wordt gecontroleerd op overlap met fruitteelt, verontreinigingscontouren en zorgmaatregelen. Bij gedempte sloten en oude dammen zoekt de viewer binnen ongeveer 15 meter. De perceel- en locatiecheck gebruikt de geselecteerde grens voor de ruimtelijke analyse. Het bronjaar is alleen opgenomen waar het in de bronlaag aanwezig is. De viewer gebruikt geen gerapporteerde onderzoeksstatus om een locatie te beoordelen.
+
+De lagen **Verontreinigingscontouren** en **Zorgmaatregelen** komen uit de aangeleverde bodemregistratie. De openbare contourlaag bevat 1.732 vlakken en toont waar beschikbaar compartiment, overschrijdingsgrens als broncode, diepte, registratiedatum en bodemlocatiecode. De laag zorgmaatregelen bevat 580 vlakken met geregistreerde maatregel, nazorgkader, start- en einddatum en bodemlocatiecode. Registraties zonder vlak worden overgeslagen. Raadpleeg voor de actuele maatregelen het besluit of bodemdossier.
 
 ## Kaarttools
 
