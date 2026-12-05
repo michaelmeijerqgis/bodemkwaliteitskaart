@@ -10,7 +10,7 @@ export const transitions = {
 const phases = {
     earlier: { state: 'earlier', label: 'Beleidskaart 2015-2026', color: '#354359', dashArray: '8 5' },
     council: { state: 'council', label: 'Raad vastgesteld · nieuwe ontgraving', color: '#ac4900', dashArray: '8 3 2 3' },
-    plan: { state: 'plan', label: 'Omgevingsplan in werking · volledig nieuw', color: '#006847', dashArray: null },
+    plan: { state: 'plan', label: 'Vastgesteld in omgevingsplan', color: '#006847', dashArray: null },
 };
 
 export const transitionPhases = Object.values(phases);

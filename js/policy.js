@@ -1,13 +1,22 @@
 export const regionBounds = [[52.49, 4.54], [53.24, 5.43]];
 
 export const depths = {
-    BG: 'Bovengrond · 0–0,5 m-mv',
-    TL: 'Tussenlaag · 0,5–1,0 m-mv',
-    OG: 'Ondergrond · 1,0–2,0 m-mv',
+    BG: 'Bovengrond (0–0,5 m-mv)',
+    TL: 'Tussenlaag (0,5–1,0 m-mv)',
+    OG: 'Ondergrond (1,0–2,0 m-mv)',
 };
 
-export const depthNames = { BG: 'Bovengrond', TL: 'Tussenlaag', OG: 'Ondergrond' };
-export const earlierDepths = { BG: depthNames.BG, OG: depthNames.OG };
+export const earlierDepths = {
+    BG: depths.BG,
+    OG: 'Ondergrond (0,5–2,0 of 1,0–2,0 m-mv)',
+};
+
+const legacyBroadSubsoil = new Set(['regio alkmaar', 'regio westfriesland']);
+export function earlierDepthLabel(depth, properties) {
+    if (depth !== 'OG') return earlierDepths[depth];
+    const region = properties?.Beheergeb?.trim().toLowerCase();
+    return legacyBroadSubsoil.has(region) ? 'Ondergrond (0,5–2,0 m-mv)' : earlierDepths.OG;
+}
 
 export const policyThemes = {
     toepassing: { earlier: 'toepassing-oud', newer: 'toepassing-maatwerk' },

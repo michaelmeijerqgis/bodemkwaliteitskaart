@@ -1,10 +1,10 @@
 import { FeatureIndex } from './geo.js?v=9';
-import { depths, earlierClass, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=12';
-import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=12';
-import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=12.1';
+import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=13';
+import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=13';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
 import { signalSources } from './references.js?v=11';
-import { installTools } from './location-tools.js?v=12.1';
-import { installShare } from './share.js?v=12.1';
+import { installTools } from './location-tools.js?v=13';
+import { installShare } from './share.js?v=13';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -222,11 +222,12 @@ function describeDepth() {
     const note = element('depth-note');
     const earlier = themes[policyThemes[layerSelect.value].earlier];
     note.textContent = depth === 'TL'
-        ? 'Tussenlaag · 0,5–1,0 m-mv. De beleidskaart 2015-2026 heeft hiervoor geen afzonderlijke kaartlaag.'
-        : (policyData?.themeKeys.length > 1
-            ? 'Bij de kaarten van 2026: ' + depths[depth].split(' · ')[1] + '. De indeling van 2015-2026 volgt de bronkaart.'
-            : 'De bodemlaag volgt de diepte-indeling van de bronkaart.');
+        ? 'De eerdere kaartgegevens in deze viewer hebben geen afzonderlijke tussenlaag.'
+        : depth === 'OG' ? 'Het dieptebereik van de ondergrond hangt af van de bronkaart op de locatie.' : '';
     element('depth-control').hidden = Boolean(earlier.field);
+    element('policy-choice-note').textContent = layerSelect.value === 'toepassing'
+        ? 'Toont de kaart 2015–2026 totdat het nieuwe beleid in het omgevingsplan in werking is.'
+        : '';
 }
 
 async function changePolicy() {
@@ -406,7 +407,8 @@ function addEarlierValues(container, hits, includeExcavation) {
             heading.append(th);
         }
         const body = table.createTBody();
-        for (const [suffix, label] of Object.entries(earlierDepths)) {
+        for (const suffix of Object.keys(earlierDepths)) {
+            const label = earlierDepthLabel(suffix, properties);
             const row = body.insertRow();
             const values = [label, ...(includeExcavation ? [properties['BKK_O' + suffix]] : []),
                 properties['BKK_T' + suffix], properties['NOTA_T' + suffix]];
@@ -626,7 +628,7 @@ function renderSelectedLayer(point) {
         const list = make('dl', '', 'selected-layer-fields');
         addField(list, 'Bodemzone', zoneForDepth(properties, depth));
         if (theme.depthField || theme.depthFields) {
-            addField(list, 'Bodemlaag', (theme.earlier ? earlierDepths : depths)[depth]);
+            addField(list, 'Bodemlaag', theme.earlier ? earlierDepthLabel(depth, properties) : depths[depth]);
             addField(list, theme.detail ?? 'Ontgravingsklasse', properties[field]);
             addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
         }
@@ -736,7 +738,7 @@ tools = installTools({
     }),
 });
 const sharing = installShare({
-    ...context, tools, signals: signalControls,
+    ...context, makeBasemap, tools, signals: signalControls,
     settings: () => ({
         layer: layerSelect.value, depth: depthSelect.value, background: basemapSelect.value,
         opacity: Number(opacity.value), transition: transitionToggle.checked,

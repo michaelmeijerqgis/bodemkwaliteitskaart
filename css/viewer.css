@@ -213,3 +213,19 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
     .print-only h2, .print-only h3 { break-after: avoid; }
     .print-only tr { break-inside: avoid; }
 }
+
+#area-print-sheet { position: absolute; left: -10000px; top: 0; width: 680px; }
+.area-report-map-section { break-inside: avoid; margin: 0 0 5mm; }
+.area-report-map { width: 680px; height: 346px; border: 1px solid var(--line); background: #e5ebe8; }
+.area-report-key { padding-left: 9px; border-left: 3px solid var(--brand-purple); }
+@media print {
+    body.printing-area #viewer { display: none; }
+    body.printing-area #area-print-sheet {
+        position: static;
+        width: auto;
+        padding-top: 5mm;
+        font-size: 10pt;
+    }
+    #area-print-sheet h2, #area-print-sheet h3, #area-print-sheet summary { break-after: avoid; }
+    #area-print-sheet tr, #area-print-sheet .signal-record { break-inside: avoid; }
+}

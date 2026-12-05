@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=12">
+    <link rel="stylesheet" href="css/viewer.css?v=13">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=12.1"></script>
+    <script type="module" src="js/viewer.js?v=13"></script>
 </head>
 <body>
     <header class="app-header">
@@ -52,19 +52,20 @@
 
             <section class="settings">
                 <h2>Beleidskaart</h2>
-                <p class="help">De viewer volgt het geldende beleid per gemeente.</p>
+                <p class="help">De viewer kiest per gemeente automatisch de kaart die hoort bij de geregistreerde beleidsfase.</p>
                 <label for="layer">Kaartlaag</label>
                 <select id="layer">
                     <option value="toepassing">Toepassing</option>
                     <option value="ontgraving">Ontgraving</option>
                     <option value="functie">Bodemfunctieklasse</option>
                 </select>
+                <p id="policy-choice-note" class="help"></p>
                 <div id="depth-control">
                     <label for="depth">Bodemlaag</label>
                     <select id="depth">
-                        <option value="BG">Bovengrond</option>
-                        <option value="TL">Tussenlaag</option>
-                        <option value="OG">Ondergrond</option>
+                        <option value="BG">Bovengrond (0–0,5 m-mv)</option>
+                        <option value="TL">Tussenlaag (0,5–1,0 m-mv)</option>
+                        <option value="OG">Ondergrond (0,5–2,0 of 1,0–2,0 m-mv)</option>
                     </select>
                     <p id="depth-note" class="help"></p>
                 </div>
@@ -132,6 +133,10 @@
                         <button id="clear-area" type="button" hidden>Vlak wissen</button>
                     </div>
                     <p id="area-help" class="help">Zoek op perceelnummer, kies een perceel op de kaart of teken je werkvak.</p>
+                    <div class="tool-buttons" id="area-print-actions" hidden>
+                        <button id="area-print" type="button" disabled>Resultaten afdrukken / opslaan als pdf</button>
+                    </div>
+                    <p id="area-print-status" class="status" role="status"></p>
                     <div id="area-results" aria-live="polite"></div>
                 </section>
                 <section id="transfer-tool" hidden>
@@ -144,15 +149,15 @@
                     <div class="transfer-fields">
                         <label for="transfer-new-depth">Bodemlaag nieuw beleid
                             <select id="transfer-new-depth">
-                                <option value="BG">Bovengrond</option>
-                                <option value="TL">Tussenlaag</option>
-                                <option value="OG">Ondergrond</option>
+                                <option value="BG">Bovengrond (0–0,5 m-mv)</option>
+                                <option value="TL">Tussenlaag (0,5–1,0 m-mv)</option>
+                                <option value="OG">Ondergrond (1,0–2,0 m-mv)</option>
                             </select>
                         </label>
                         <label for="transfer-old-depth">Bodemlaag beleidskaart 2015-2026
                             <select id="transfer-old-depth">
-                                <option value="BG">Bovengrond</option>
-                                <option value="OG">Ondergrond</option>
+                                <option value="BG">Bovengrond (0–0,5 m-mv)</option>
+                                <option value="OG">Ondergrond (0,5–2,0 of 1,0–2,0 m-mv)</option>
                             </select>
                         </label>
                         <label for="transfer-origin">Herkomst van de grond
@@ -202,5 +207,6 @@
             </aside>
         </section>
     </main>
+    <section id="area-print-sheet" aria-hidden="true" hidden></section>
 </body>
 </html>

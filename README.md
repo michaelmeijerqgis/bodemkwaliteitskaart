@@ -18,11 +18,11 @@ Via **Overgangsrecht locaties BKK** is de fase per gemeente als extra laag zicht
 | --- | --- | --- |
 | Beleidskaart 2015-2026 | 2015-2026 | 2015-2026 |
 | Raad vastgesteld · nieuwe ontgraving | 2026 | 2015-2026 |
-| Omgevingsplan in werking · volledig nieuw | 2026 | 2026 |
+| Vastgesteld in omgevingsplan | 2026 | 2026 |
 
 Registreer de vaststelling per gemeentecode als ISO-datum in `adopted`, of als `true` bij bevestigde vaststelling zonder vastgelegde datum. Vul `planEffective` met de bevestigde ingangsdatum van de regels in het omgevingsplan. De viewer wisselt op die datums in de tijdzone Europe/Amsterdam. Stede Broec en Enkhuizen zijn ingesteld op de raadsfase. De grondverzetcheck gebruikt hetzelfde onderscheid voor de herkomst en bestemming.
 
-De oude toepassingskaart wordt ingekleurd op basis van de nota en de oude ontgravingskaart op basis van de bodemkwaliteitskaart. Voor de eerdere kaart toont de viewer `BKK_OBG` en `BKK_OOG` voor ontgraving, `BKK_TBG` en `BKK_TOG` voor toepassing volgens de kaart en `NOTA_TBG` en `NOTA_TOG` voor toepassing volgens de toenmalige nota. De eerdere ondergrondklasse wordt niet aan nieuwe diepte-intervallen gekoppeld.
+De oude toepassingskaart wordt ingekleurd op basis van de nota en de oude ontgravingskaart op basis van de bodemkwaliteitskaart. Voor de eerdere kaart toont de viewer `BKK_OBG` en `BKK_OOG` voor ontgraving, `BKK_TBG` en `BKK_TOG` voor toepassing volgens de kaart en `NOTA_TBG` en `NOTA_TOG` voor toepassing volgens de toenmalige nota. De selectie toont dieptes in m-mv. De oudere bronnen kunnen verschillende diepte-intervallen voor de ondergrond hanteren.
 
 ## Bodemsignalen
 
@@ -35,6 +35,8 @@ De lagen **Verontreinigingscontouren** en **Zorgmaatregelen** komen uit de aange
 - **Perceel- en locatiecheck** gebruikt de Kadastrale Kaart van Kadaster / PDOK bij een perceelkeuze. Een ingetekend werkvak kan maximaal 120 hoekpunten bevatten. Beide vormen van selectie hebben een maximale oppervlakte van 25 km². De viewer bepaalt snijvlakken met de geselecteerde beleidskaart en rapporteert afgeronde oppervlakten per bodemlaag. De geometrie wordt verwerkt met polygon-clipping, meegeleverd inclusief licentie in `js/vendor/`.
 - **Grondverzetcheck** toont kaartwaarden voor twee gekozen punten. De bodemlaag wordt per bronkaart gekozen. Een keuze bij herkomst of gebruik beschrijft de situatie voor de gebruiker. Voor een beoordeling zijn ook de partijkwaliteit, een bewijsmiddel, vooronderzoek en de lokale voorwaarden nodig.
 - **Kopieer kaartlink** bewaart kaartinstellingen, kaartuitsnede, het gekozen punt en een perceelreferentie of ingetekend vlak in de URL-fragmenttekst. **Kaartblad afdrukken** neemt de kaartuitsnede, legenda, raadpleegdatum en beschikbare locatie- of analyseresultaten mee. De browser kan het kaartblad als PDF opslaan.
+
+Het kaartblad bij **Perceel- en locatiecheck** bevat een kaart die inzoomt op het gekozen vlak, de oppervlaktetabel en de gevonden bodemsignalen. Via de afdrukdialoog kan het kaartblad als PDF worden opgeslagen.
 
 ## Publicatie en testen
 

@@ -1,4 +1,4 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=12.1';
+import { coordinatesOf, validPoint } from './location-tools.js?v=13';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -18,10 +18,13 @@ export function shareHash(state) {
     return '#' + hashKey + encodeURIComponent(JSON.stringify(state));
 }
 
-export function installShare({ element, make, map, tools, signals, setOptions, showLocation, settings }) {
+export function installShare({ element, make, map, makeBasemap, tools, signals, setOptions, showLocation, settings }) {
     const shareStatus = element('share-status');
     const linkField = element('share-link');
     const printDetails = element('print-details');
+    const areaSheet = element('area-print-sheet');
+    const areaPrintStatus = element('area-print-status');
+    let areaMap;
 
     function snapshot() {
         const { active, ...options } = settings();
@@ -93,6 +96,62 @@ export function installShare({ element, make, map, tools, signals, setOptions, s
         window.print();
     }
 
+    function closeAreaSheet() {
+        areaMap?.remove();
+        areaMap = undefined;
+        document.body.classList.remove('printing-area');
+        areaSheet.hidden = true;
+        areaSheet.replaceChildren();
+        areaPrintStatus.textContent = '';
+    }
+
+    async function printArea() {
+        if (areaMap) return;
+        const report = tools.getAreaReport();
+        if (!report) return;
+
+        const frame = make('div', '', 'area-report-map');
+        frame.setAttribute('aria-label', 'Kaart van het geselecteerde gebied');
+        const key = make('p', 'Paars omlijnd · geselecteerd perceel of werkvak', 'area-report-key');
+        const mapSection = make('section', '', 'area-report-map-section');
+        mapSection.append(make('h3', 'Kaart van het geselecteerde gebied'), frame, key);
+        areaSheet.replaceChildren(
+            make('h2', 'Perceel- en locatiecheck'),
+            make('p', report.title + ' · ' + report.surface),
+            make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
+            mapSection, report.results,
+        );
+        areaSheet.hidden = false;
+        areaPrintStatus.textContent = 'Kaartblad voorbereiden…';
+
+        try {
+            areaMap = L.map(frame, { preferCanvas: true, zoomControl: false, dragging: false, scrollWheelZoom: false });
+            const outline = L.geoJSON(report.geometry, { interactive: false,
+                style: { color: '#722580', weight: 3, fillColor: '#82368b', fillOpacity: 0.18 } }).addTo(areaMap);
+            areaMap.fitBounds(outline.getBounds(), { padding: [28, 28], maxZoom: 19, animate: false });
+            L.control.scale({ imperial: false }).addTo(areaMap);
+            if (report.parcel) areaMap.attributionControl.addAttribution('Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)');
+            const backdrop = makeBasemap();
+            let tileReady = false;
+            await new Promise(resolve => {
+                const timeout = setTimeout(resolve, 4000);
+                backdrop.on('tileload', () => { tileReady = true; });
+                backdrop.once('load', () => { clearTimeout(timeout); resolve(); });
+                backdrop.addTo(areaMap);
+            });
+            if (!tileReady) mapSection.append(make('p', 'De achtergrondkaart kon niet worden geladen.'));
+            document.body.classList.add('printing-area');
+            window.addEventListener('afterprint', closeAreaSheet, { once: true });
+            window.print();
+        } catch (error) {
+            console.error(error);
+            window.removeEventListener('afterprint', closeAreaSheet);
+            closeAreaSheet();
+            areaPrintStatus.textContent = 'Het kaartblad kon niet worden voorbereid.';
+        }
+    }
+
+    element('area-print').addEventListener('click', printArea);
     element('share-view').addEventListener('click', copy);
     element('print-map').addEventListener('click', print);
 

@@ -1,5 +1,5 @@
-import { depths, earlierDepths } from './policy.js?v=12';
-import { mapUsesNew, transitionStatus } from './transition.js?v=12';
+import { depths, earlierDepthLabel, earlierDepths } from './policy.js?v=13';
+import { mapUsesNew, transitionStatus } from './transition.js?v=13';
 
 export function transferFields(code, role, { origin, oldDepth, newDepth }, today) {
     const { state } = transitionStatus(code, today);
@@ -9,19 +9,19 @@ export function transferFields(code, role, { origin, oldDepth, newDepth }, today
     if (role === 'source') return {
         source: old ? 'functie' : 'zones',
         rows: [['Ontgravingsklasse', old ? 'BKK_O' + depth : 'Ontgr' + depth]],
-        layer, old,
+        depth, layer, old,
     };
     if (old) return {
         source: 'functie',
         rows: [['Toepassing volgens kaart', 'BKK_T' + depth], ['Toepassing volgens nota', 'NOTA_T' + depth]],
-        layer, old,
+        depth, layer, old,
     };
     const useMaatwerk = origin === 'inside';
     return {
         source: useMaatwerk ? 'toepassing-maatwerk' : 'toepassing-generiek',
         rows: [[useMaatwerk ? 'Toepassingseis op maatwerkkaart' : 'Toepassingsklasse (landelijk uitgangspunt)', 'Toepas' + depth]],
         reviewMaatwerk: origin !== 'outside' && !useMaatwerk,
-        layer, old,
+        depth, layer, old,
     };
 }
 
@@ -76,6 +76,9 @@ export function installTransfer({ element, make, map, areaData }, setPickMode) {
             const data = await areaData(fields.source);
             if (!current()) return undefined;
             const hits = data.index.at(point);
+            if (fields.old && hits.length) {
+                fields.layer = [...new Set(hits.map(hit => earlierDepthLabel(fields.depth, hit.properties)))].join(' / ');
+            }
             const values = fields.rows.map(([label, field]) => {
                 const values = [...new Set(hits.map(hit => hit.properties[field]).filter(Boolean))];
                 return [label, values.join(' / ') || 'Geen waarde gevonden'];
