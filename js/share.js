@@ -1,4 +1,4 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=12';
+import { coordinatesOf, validPoint } from './location-tools.js?v=12.1';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {

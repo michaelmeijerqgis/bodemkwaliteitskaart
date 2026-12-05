@@ -1,6 +1,6 @@
 import { areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=9';
 import { depthNames, policyThemes, regionBounds, themes } from './policy.js?v=12';
-import { fieldForDepth, zoneForDepth } from './current-policy.js?v=12';
+import { fieldForDepth, zoneForDepth } from './current-policy.js?v=12.1';
 import { signalSources } from './references.js?v=11';
 import { installTransfer } from './transfer.js?v=12';
 

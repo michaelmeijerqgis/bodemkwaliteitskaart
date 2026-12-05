@@ -1,5 +1,4 @@
 import { FeatureIndex } from './geo.js?v=9';
-import { geometryBounds, isPolygon } from './area.js?v=9';
 import { policyThemes, themes } from './policy.js?v=12';
 import { mapUsesNew, transitionStatus } from './transition.js?v=12';
 
@@ -24,33 +23,42 @@ export async function loadPolicyView(kind, areaData, today) {
     if (newData && !clip) throw new Error('Ruimtelijke kaartselectie is niet beschikbaar.');
     const cache = new WeakMap();
 
-    function part(feature, theme, useNew) {
-        if (cache.has(feature)) return cache.get(feature);
-        const source = feature.geometry;
-        if (!isPolygon(source)) return undefined;
-        const boundaries = mask.visible(geometryBounds(source));
-        let geometry = source;
+    function clippedPart({ part, box }, useNew) {
+        if (cache.has(part)) return cache.get(part);
+        const boundaries = [...mask.candidates(box)].map(entry => entry.part);
+        let coordinates = useNew ? [] : [part];
         if (boundaries.length) {
-            const polygons = boundaries.map(item => item.geometry.coordinates);
-            const coverage = polygons.length > 1 ? clip.union(...polygons) : polygons[0];
-            const coordinates = useNew ? clip.intersection(source.coordinates, coverage)
-                : clip.difference(source.coordinates, coverage);
-            geometry = coordinates.length ? { type: 'MultiPolygon', coordinates } : undefined;
-        } else if (useNew) {
-            geometry = undefined;
+            const coverage = boundaries.length > 1 ? clip.union(...boundaries) : boundaries[0];
+            coordinates = useNew ? clip.intersection(part, coverage) : clip.difference(part, coverage);
         }
-        const result = geometry ? { type: 'Feature', geometry, properties: { ...feature.properties, policyTheme: theme } } : undefined;
-        cache.set(feature, result);
-        return result;
+        cache.set(part, coordinates);
+        return coordinates;
+    }
+
+    function visibleParts(data, bounds, theme, useNew) {
+        const grouped = new Map();
+        for (const entry of data.index.candidates(bounds)) {
+            if (entry.partType !== 'Polygon') continue;
+            const parts = clippedPart(entry, useNew);
+            if (!parts.length) continue;
+            if (!grouped.has(entry.feature)) grouped.set(entry.feature, []);
+            const polygons = grouped.get(entry.feature);
+            for (const part of parts) polygons.push(part);
+        }
+        return [...grouped].map(([feature, coordinates]) => ({
+            type: 'Feature',
+            geometry: { type: 'MultiPolygon', coordinates },
+            properties: { ...feature.properties, policyTheme: theme },
+        }));
     }
 
     return {
         themeKeys: newData ? [pair.earlier, pair.newer] : [pair.earlier],
         index: {
             visible: bounds => [
-                ...oldData.index.visible(bounds).map(feature => part(feature, pair.earlier, false)),
-                ...(newData ? newData.index.visible(bounds).map(feature => part(feature, pair.newer, true)) : []),
-            ].filter(Boolean),
+                ...visibleParts(oldData, bounds, pair.earlier, false),
+                ...(newData ? visibleParts(newData, bounds, pair.newer, true) : []),
+            ],
         },
         at(point, state) {
             const next = newData && mapUsesNew(state, kind);

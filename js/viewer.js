@@ -1,10 +1,10 @@
 import { FeatureIndex } from './geo.js?v=9';
 import { depths, earlierClass, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=12';
 import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=12';
-import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=12';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=12.1';
 import { signalSources } from './references.js?v=11';
-import { installTools } from './location-tools.js?v=12';
-import { installShare } from './share.js?v=12';
+import { installTools } from './location-tools.js?v=12.1';
+import { installShare } from './share.js?v=12.1';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
