@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=11">
+    <link rel="stylesheet" href="css/viewer.css?v=12">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=11"></script>
+    <script type="module" src="js/viewer.js?v=12"></script>
 </head>
 <body>
     <header class="app-header">
@@ -52,30 +52,23 @@
 
             <section class="settings">
                 <h2>Beleidskaart</h2>
-                <label class="signal-choice" for="follow-policy">
-                    <input type="checkbox" id="follow-policy" aria-describedby="follow-policy-help"> Volg geldend beleid
-                </label>
-                <p id="follow-policy-help" class="help">Kiest de beleidskaart op basis van de vaststelling per gemeente.</p>
-                <p id="follow-policy-status" class="status" role="status"></p>
+                <p class="help">De viewer volgt het geldende beleid per gemeente.</p>
                 <label for="layer">Kaartlaag</label>
                 <select id="layer">
-                    <option value="toepassing-oud">Toepassing (oud beleid 2015-2026)</option>
-                    <option value="toepassing-maatwerk">Toepassing (Nieuw beleid)</option>
-                    <option value="ontgraving-oud">Ontgraving (oud beleid 2015-2026)</option>
-                    <option value="ontgraving">Ontgraving (Nieuw beleid)</option>
-                    <option value="functie">Bodemfunctieklasse (oud beleid 2015-2026)</option>
-                    <option value="functie-nieuw">Bodemfunctieklasse (Nieuw beleid)</option>
+                    <option value="toepassing">Toepassing</option>
+                    <option value="ontgraving">Ontgraving</option>
+                    <option value="functie">Bodemfunctieklasse</option>
                 </select>
                 <div id="depth-control">
                     <label for="depth">Bodemlaag</label>
                     <select id="depth">
-                        <option value="BG">Bovengrond · 0–0,5 m-mv</option>
-                        <option value="TL">Tussenlaag · 0,5–1,0 m-mv</option>
-                        <option value="OG">Ondergrond · 1,0–2,0 m-mv</option>
+                        <option value="BG">Bovengrond</option>
+                        <option value="TL">Tussenlaag</option>
+                        <option value="OG">Ondergrond</option>
                     </select>
+                    <p id="depth-note" class="help"></p>
                 </div>
                 <p id="layer-status" class="status" role="status"></p>
-                <p id="policy-note" class="help"></p>
                 <button id="retry" type="button" hidden>Opnieuw laden</button>
                 <label class="range-label" for="opacity">Transparantie <output id="opacity-value" for="opacity">40%</output></label>
                 <input id="opacity" type="range" min="0" max="90" value="40" step="5">
@@ -95,7 +88,6 @@
                 <div class="tool-buttons">
                     <button id="area-tools" type="button">Perceel- en locatiecheck</button>
                     <button id="transfer-tools" type="button">Grondverzetcheck</button>
-                    <button id="compare-open" type="button">Vergelijk oud en nieuw</button>
                     <button id="share-view" type="button">Kopieer kaartlink</button>
                     <button id="print-map" type="button">Kaartblad afdrukken</button>
                 </div>
@@ -152,9 +144,9 @@
                     <div class="transfer-fields">
                         <label for="transfer-new-depth">Bodemlaag nieuw beleid
                             <select id="transfer-new-depth">
-                                <option value="BG">Bovengrond · 0–0,5 m-mv</option>
-                                <option value="TL">Tussenlaag · 0,5–1,0 m-mv</option>
-                                <option value="OG">Ondergrond · 1,0–2,0 m-mv</option>
+                                <option value="BG">Bovengrond</option>
+                                <option value="TL">Tussenlaag</option>
+                                <option value="OG">Ondergrond</option>
                             </select>
                         </label>
                         <label for="transfer-old-depth">Bodemlaag beleidskaart 2015-2026
@@ -210,46 +202,5 @@
             </aside>
         </section>
     </main>
-    <dialog id="compare-dialog" aria-labelledby="compare-title">
-        <div class="compare-toolbar">
-            <h2 id="compare-title">Vergelijk oud en nieuw</h2>
-            <form method="dialog"><button aria-label="Vergelijking sluiten">Sluiten</button></form>
-            <label for="compare-theme">Kaarttype
-                <select id="compare-theme">
-                    <option value="toepassing">Toepassing</option>
-                    <option value="ontgraving">Ontgraving</option>
-                    <option value="functie">Bodemfunctieklasse</option>
-                </select>
-            </label>
-            <p class="help">Beide kaarten bewegen mee. Kies per kaart de diepte uit de bronkaart.</p>
-        </div>
-        <div class="compare-grid">
-            <section aria-labelledby="compare-old-title">
-                <h3 id="compare-old-title">Beleidskaart 2015-2026</h3>
-                <label for="compare-old-depth">Bodemlaag
-                    <select id="compare-old-depth">
-                        <option value="BG">Bovengrond</option>
-                        <option value="OG">Ondergrond</option>
-                    </select>
-                </label>
-                <div id="compare-old-map" class="compare-map" aria-label="Kaart 2015-2026"></div>
-                <p id="compare-old-status" class="status" role="status"></p>
-                <ul id="compare-old-legend" class="legend compare-legend"></ul>
-            </section>
-            <section aria-labelledby="compare-new-title">
-                <h3 id="compare-new-title">Nieuw beleid (2026)</h3>
-                <label for="compare-new-depth">Bodemlaag
-                    <select id="compare-new-depth">
-                        <option value="BG">Bovengrond · 0–0,5 m-mv</option>
-                        <option value="TL">Tussenlaag · 0,5–1,0 m-mv</option>
-                        <option value="OG">Ondergrond · 1,0–2,0 m-mv</option>
-                    </select>
-                </label>
-                <div id="compare-new-map" class="compare-map" aria-label="Nieuwe kaart 2026"></div>
-                <p id="compare-new-status" class="status" role="status"></p>
-                <ul id="compare-new-legend" class="legend compare-legend"></ul>
-            </section>
-        </div>
-    </dialog>
 </body>
 </html>

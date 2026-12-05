@@ -12,7 +12,15 @@ De toepassingsklassen per diepte komen rechtstreeks uit de meegeleverde velden v
 
 ## Overgang per gemeente
 
-Via Overgangsrecht locaties BKK kan de gemeentelijke kaartstatus boven elke beleidskaart worden getoond. De grenzen komen uit Bestuurlijke Gebieden 2026 van Kadaster / PDOK (CC BY 4.0). De kaartstatus is **Beleidskaart 2015-2026** of **Vastgesteld**. Leg de datum van vaststelling per gemeentecode vast in `js/transition.js` onder `adopted`. Registreer voor de grondverzetcheck de ingangsdatums van de kaart (`cardEffective`) en het maatwerk (`maatwerkEffective`) afzonderlijk. Noteer een link naar de officiële bron zodra die bekend is. Laat onbekende datums leeg. Het ondertekende raadsbesluit bevestigt de vaststelling van de bodemkwaliteitskaart en bodemfunctieklassenkaart voor Stede Broec op 26 november 2026. In het besluit staat geen ingangsdatum.
+Via **Overgangsrecht locaties BKK** is de fase per gemeente als extra laag zichtbaar. De grenzen komen uit Bestuurlijke Gebieden 2026 van Kadaster / PDOK (CC BY 4.0). De viewer kiest het kaartbeeld altijd per gemeente en kaarttype.
+
+| Fase | Ontgraving | Toepassing en bodemfunctieklasse |
+| --- | --- | --- |
+| Beleidskaart 2015-2026 | 2015-2026 | 2015-2026 |
+| Raad vastgesteld · nieuwe ontgraving | 2026 | 2015-2026 |
+| Omgevingsplan in werking · volledig nieuw | 2026 | 2026 |
+
+Registreer de vaststelling per gemeentecode als ISO-datum in `adopted`, of als `true` bij bevestigde vaststelling zonder vastgelegde datum. Vul `planEffective` met de bevestigde ingangsdatum van de regels in het omgevingsplan. De viewer wisselt op die datums in de tijdzone Europe/Amsterdam. Stede Broec en Enkhuizen zijn ingesteld op de raadsfase. De grondverzetcheck gebruikt hetzelfde onderscheid voor de herkomst en bestemming.
 
 De oude toepassingskaart wordt ingekleurd op basis van de nota en de oude ontgravingskaart op basis van de bodemkwaliteitskaart. Voor de eerdere kaart toont de viewer `BKK_OBG` en `BKK_OOG` voor ontgraving, `BKK_TBG` en `BKK_TOG` voor toepassing volgens de kaart en `NOTA_TBG` en `NOTA_TOG` voor toepassing volgens de toenmalige nota. De eerdere ondergrondklasse wordt niet aan nieuwe diepte-intervallen gekoppeld.
 
@@ -24,7 +32,6 @@ De lagen **Verontreinigingscontouren** en **Zorgmaatregelen** komen uit de aange
 
 ## Kaarttools
 
-- **Volg geldend beleid** kiest bij een punt de beleidskaart op basis van de geregistreerde vaststellingsdatum (`adopted`). Vanaf die datum verschijnt automatisch het nieuwe kaartbeeld. De vergelijktool toont beide kaartbeelden.
 - **Perceel- en locatiecheck** gebruikt de Kadastrale Kaart van Kadaster / PDOK bij een perceelkeuze. Een ingetekend werkvak kan maximaal 120 hoekpunten bevatten. Beide vormen van selectie hebben een maximale oppervlakte van 25 km². De viewer bepaalt snijvlakken met de geselecteerde beleidskaart en rapporteert afgeronde oppervlakten per bodemlaag. De geometrie wordt verwerkt met polygon-clipping, meegeleverd inclusief licentie in `js/vendor/`.
 - **Grondverzetcheck** toont kaartwaarden voor twee gekozen punten. De bodemlaag wordt per bronkaart gekozen. Een keuze bij herkomst of gebruik beschrijft de situatie voor de gebruiker. Voor een beoordeling zijn ook de partijkwaliteit, een bewijsmiddel, vooronderzoek en de lokale voorwaarden nodig.
 - **Kopieer kaartlink** bewaart kaartinstellingen, kaartuitsnede, het gekozen punt en een perceelreferentie of ingetekend vlak in de URL-fragmenttekst. **Kaartblad afdrukken** neemt de kaartuitsnede, legenda, raadpleegdatum en beschikbare locatie- of analyseresultaten mee. De browser kan het kaartblad als PDF opslaan.

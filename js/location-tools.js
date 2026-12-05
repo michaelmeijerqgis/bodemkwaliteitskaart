@@ -1,7 +1,8 @@
 import { areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=9';
-import { depths, earlierDepths, regionBounds } from './policy.js?v=5';
+import { depthNames, policyThemes, regionBounds, themes } from './policy.js?v=12';
+import { fieldForDepth, zoneForDepth } from './current-policy.js?v=12';
 import { signalSources } from './references.js?v=11';
-import { installTransfer } from './transfer.js?v=9';
+import { installTransfer } from './transfer.js?v=12';
 
 const maxArea = 25000000;
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
@@ -283,7 +284,7 @@ export function installTools(context) {
             return;
         }
         const { geometry } = area;
-        const { theme, name, promise, fieldForDepth } = selectedPolicy();
+        const { kind, name, promise } = selectedPolicy();
         areaResult.append(make('h3', name));
         const classes = make('div');
         classes.append(make('p', 'Zones en oppervlakten berekenen…'));
@@ -299,14 +300,17 @@ export function installTools(context) {
             }
             const data = await promise;
             if (!current()) return;
-            const entries = theme.field ? [['', 'Alle dieptes']] : Object.entries(theme.earlier ? earlierDepths : depths);
+            const earlier = themes[policyThemes[kind].earlier];
+            const entries = earlier.field ? [['', 'Alle dieptes']] : Object.entries(depthNames)
+                .filter(([depth]) => depth !== 'TL' || data.themeKeys.length > 1);
             const rows = [];
             let overlap = false;
             for (const [depth, title] of entries) {
-                const field = fieldForDepth(depth);
-                const result = summarizeArea(data, geometry, properties => [
-                    String(properties.ZONE_BG ?? '—'), String(properties[field] || 'Onbekend'),
-                ], clip);
+                const result = summarizeArea(data, geometry, properties => {
+                    const field = fieldForDepth(themes[properties.policyTheme], depth);
+                    return [String(zoneForDepth(properties, depth) ?? '—'),
+                        field ? String(properties[field] || 'Onbekend') : 'Geen afzonderlijke tussenlaag'];
+                }, clip);
                 rows.push(...result.rows.map(row => [title, ...row.labels, squareMetres(row.area)]));
                 if (result.uncovered > 0.1) rows.push([title, '—', 'Geen kaartvlak', squareMetres(result.uncovered)]);
                 overlap ||= result.overlap > 0.1;

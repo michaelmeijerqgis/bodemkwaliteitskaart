@@ -6,9 +6,13 @@ export const depths = {
     OG: 'Ondergrond · 1,0–2,0 m-mv',
 };
 
-export const earlierDepths = {
-    BG: 'Bovengrond (oude kaart)',
-    OG: 'Ondergrond (oude kaart)',
+export const depthNames = { BG: 'Bovengrond', TL: 'Tussenlaag', OG: 'Ondergrond' };
+export const earlierDepths = { BG: depthNames.BG, OG: depthNames.OG };
+
+export const policyThemes = {
+    toepassing: { earlier: 'toepassing-oud', newer: 'toepassing-maatwerk' },
+    ontgraving: { earlier: 'ontgraving-oud', newer: 'ontgraving' },
+    functie: { earlier: 'functie', newer: 'functie-nieuw' },
 };
 
 const applicationColors = {
@@ -56,13 +60,13 @@ export function earlierClass(value) {
 export const themes = {
     'toepassing-oud': {
         source: 'functie', depthFields: { BG: 'NOTA_TBG', OG: 'NOTA_TOG' },
-        earlier: true, colors: earlierColors, detail: 'Toepassing volgens de oude nota',
-        note: 'Oude toepassingskaart. Klik op een vlak voor de bronwaarde en eventuele bijzonderheden.',
+        earlier: true, colors: earlierColors, detail: 'Toepassing volgens nota',
+        note: '',
     },
     'ontgraving-oud': {
         source: 'functie', depthFields: { BG: 'BKK_OBG', OG: 'BKK_OOG' },
-        earlier: true, colors: earlierColors, detail: 'Ontgravingsklasse oude kaart',
-        note: 'Oude ontgravingskaart. Klik op een vlak voor de bronwaarde en eventuele bijzonderheden.',
+        earlier: true, colors: earlierColors, detail: 'Ontgravingsklasse',
+        note: '',
     },
     ontgraving: { source: 'zones', depthField: 'Ontgr', colors: excavationColors },
     'toepassing-maatwerk': {

@@ -1,9 +1,9 @@
-import { depths, earlierDepths } from './policy.js?v=5';
-import { policyInForce } from './transition.js?v=9';
+import { depths, earlierDepths } from './policy.js?v=12';
+import { mapUsesNew, transitionStatus } from './transition.js?v=12';
 
 export function transferFields(code, role, { origin, oldDepth, newDepth }, today) {
-    const policy = policyInForce(code, today);
-    const old = policy.state !== 'new';
+    const { state } = transitionStatus(code, today);
+    const old = !mapUsesNew(state, role === 'source' ? 'ontgraving' : 'toepassing');
     const depth = old ? oldDepth : newDepth;
     const layer = (old ? earlierDepths : depths)[depth];
     if (role === 'source') return {
@@ -16,7 +16,7 @@ export function transferFields(code, role, { origin, oldDepth, newDepth }, today
         rows: [['Toepassing volgens kaart', 'BKK_T' + depth], ['Toepassing volgens nota', 'NOTA_T' + depth]],
         layer, old,
     };
-    const useMaatwerk = policy.maatwerk && origin === 'inside';
+    const useMaatwerk = origin === 'inside';
     return {
         source: useMaatwerk ? 'toepassing-maatwerk' : 'toepassing-generiek',
         rows: [[useMaatwerk ? 'Toepassingseis op maatwerkkaart' : 'Toepassingsklasse (landelijk uitgangspunt)', 'Toepas' + depth]],

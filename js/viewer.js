@@ -1,10 +1,10 @@
 import { FeatureIndex } from './geo.js?v=9';
-import { depths, earlierClass, earlierDepths, excavationNotes, regionBounds, themes } from './policy.js?v=5';
-import { transitionColors, transitionStatus } from './transition.js?v=10';
+import { depths, earlierClass, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=12';
+import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=12';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=12';
 import { signalSources } from './references.js?v=11';
-import { installTools } from './location-tools.js?v=11';
-import { installComparison } from './compare.js?v=9';
-import { installShare } from './share.js?v=11';
+import { installTools } from './location-tools.js?v=12';
+import { installShare } from './share.js?v=12';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -99,32 +99,16 @@ let activePolicy;
 let currentPolicyRequest;
 let activePolicyLoad;
 let tools;
-let policyController;
 let policyData;
 let signalControls = [];
 let activeLocation;
-const followPolicy = element('follow-policy');
-const followStatus = element('follow-policy-status');
-const pairedLayers = [
-    ['toepassing-oud', 'toepassing-maatwerk'],
-    ['ontgraving-oud', 'ontgraving'],
-    ['functie', 'functie-nieuw'],
-];
+const olderLayerLinks = {
+    'toepassing-oud': 'toepassing', 'toepassing-maatwerk': 'toepassing',
+    'ontgraving-oud': 'ontgraving', 'functie-nieuw': 'functie',
+};
 const selectedPoint = L.circleMarker([0, 0], {
     radius: 6, color: '#173d36', weight: 3, fillColor: '#ffffff', fillOpacity: 1, interactive: false,
 });
-
-function selectedTheme() {
-    return themes[layerSelect.value];
-}
-
-function fieldForDepth(theme, depth) {
-    return theme.field ?? theme.depthFields?.[depth] ?? theme.depthField + depth;
-}
-
-function themeField() {
-    return fieldForDepth(selectedTheme(), depthSelect.value);
-}
 
 function styleTheme({ properties }, theme, depth) {
     const rawValue = properties[fieldForDepth(theme, depth)];
@@ -138,10 +122,6 @@ function styleTheme({ properties }, theme, depth) {
     };
 }
 
-function stylePolicy(feature) {
-    return styleTheme(feature, selectedTheme(), depthSelect.value);
-}
-
 function swatch(color, type) {
     const icon = make('span', '', `swatch ${type ?? ''}`);
     icon.style.backgroundColor = color;
@@ -150,7 +130,12 @@ function swatch(color, type) {
 }
 
 function renderLegend() {
-    legend.replaceChildren(...Object.entries(selectedTheme().colors).map(([label, color]) => {
+    const colors = {};
+    for (const key of policyData?.themeKeys ?? []) {
+        const theme = themes[key];
+        if (fieldForDepth(theme, depthSelect.value)) Object.assign(colors, theme.colors);
+    }
+    legend.replaceChildren(...Object.entries(colors).map(([label, color]) => {
         const li = make('li');
         li.append(swatch(color), make('span', label));
         return li;
@@ -163,13 +148,12 @@ const overlayLegend = element('transition-legend');
 let transitionLayer;
 let overlayRequest = 0;
 
-element('transition-legend-items').replaceChildren(...Object.entries(transitionColors).map(([label, color]) => {
+element('transition-legend-items').replaceChildren(...transitionPhases.map(({ state, label, color, dashArray }) => {
     const row = make('li');
     const sample = swatch('transparent', 'transition');
     sample.style.borderColor = color;
-    const earlier = label === 'Beleidskaart 2015-2026';
-    if (earlier) sample.style.borderStyle = 'dashed';
-    sample.style.backgroundColor = color + (earlier ? '1a' : '44');
+    if (dashArray) sample.style.borderStyle = 'dashed';
+    sample.style.backgroundColor = color + (state === 'earlier' ? '1a' : '44');
     row.append(sample, make('span', label));
     return row;
 }));
@@ -186,15 +170,15 @@ transitionToggle.addEventListener('change', async () => {
         const data = await loadData('gemeenten', kaartbestanden.gemeenten);
         if (request !== overlayRequest) return;
         const features = [...data.features].sort((a, b) =>
-            Number(transitionStatus(a.properties.code).state !== 'earlier') -
-            Number(transitionStatus(b.properties.code).state !== 'earlier'));
+            transitionPhases.indexOf(transitionStatus(a.properties.code)) -
+            transitionPhases.indexOf(transitionStatus(b.properties.code)));
         const style = ({ properties }) => {
             const status = transitionStatus(properties.code);
-            const color = transitionColors[status.label];
+            const { color, dashArray } = status;
             const earlier = status.state === 'earlier';
             return {
                 color, fillColor: color, weight: earlier ? 2.5 : 4.5,
-                dashArray: earlier ? '8 5' : null,
+                dashArray,
                 opacity: 1, fillOpacity: earlier ? 0.10 : 0.27,
             };
         };
@@ -216,17 +200,6 @@ transitionToggle.addEventListener('change', async () => {
     }
 });
 
-function updateDepthOptions(theme) {
-    const options = theme.earlier ? earlierDepths : depths;
-    const current = depthSelect.value;
-    depthSelect.replaceChildren(...Object.entries(options).map(([value, label]) => {
-        const option = make('option', label);
-        option.value = value;
-        return option;
-    }));
-    depthSelect.value = Object.hasOwn(options, current) ? current : 'BG';
-}
-
 function viewport(target = map) {
     const box = target.getBounds().pad(0.12);
     return [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()];
@@ -234,21 +207,30 @@ function viewport(target = map) {
 
 function renderPolicy() {
     if (!activePolicy || !policyData) return;
-    if (selectedTheme().minZoom) {
-        activePolicy.clearLayers();
-        if (map.getZoom() < selectedTheme().minZoom) {
-            layerStatus.textContent = 'Zoom in om deze gedetailleerde kaart te zien.';
-            return;
-        }
-        activePolicy.addData(policyData.index.visible(viewport()));
-    }
+    const requestedDepth = depthSelect.value;
+    const zoom = map.getZoom();
+    activePolicy.clearLayers();
+    activePolicy.addData(policyData.index.visible(viewport()).filter(({ properties }) => {
+        const theme = themes[properties.policyTheme];
+        return fieldForDepth(theme, requestedDepth) && zoom >= (theme.minZoom ?? 0);
+    }));
     layerStatus.textContent = 'Klik op de kaart voor locatie-informatie.';
 }
 
+function describeDepth() {
+    const depth = depthSelect.value;
+    const note = element('depth-note');
+    const earlier = themes[policyThemes[layerSelect.value].earlier];
+    note.textContent = depth === 'TL'
+        ? 'Tussenlaag · 0,5–1,0 m-mv. De beleidskaart 2015-2026 heeft hiervoor geen afzonderlijke kaartlaag.'
+        : (policyData?.themeKeys.length > 1
+            ? 'Bij de kaarten van 2026: ' + depths[depth].split(' · ')[1] + '. De indeling van 2015-2026 volgt de bronkaart.'
+            : 'De bodemlaag volgt de diepte-indeling van de bronkaart.');
+    element('depth-control').hidden = Boolean(earlier.field);
+}
+
 async function changePolicy() {
-    const theme = selectedTheme();
-    policyController?.abort();
-    policyController = theme.large ? new AbortController() : undefined;
+    const kind = layerSelect.value;
     const request = Symbol();
     currentPolicyRequest = request;
     activePolicy?.remove();
@@ -256,9 +238,7 @@ async function changePolicy() {
     policyData = undefined;
     activePolicyLoad = undefined;
     retry.hidden = true;
-    updateDepthOptions(theme);
-    renderTransition();
-    element('policy-note').textContent = theme.note ?? '';
+    describeDepth();
     renderLegend();
     renderLocation();
     if (location.protocol === 'file:' || typeof DecompressionStream !== 'function') {
@@ -267,55 +247,43 @@ async function changePolicy() {
     }
     layerStatus.textContent = 'Beleidskaart laden…';
     try {
-        activePolicyLoad = loadData(theme.source, kaartbestanden[theme.source], policyController?.signal);
+        activePolicyLoad = loadPolicyView(kind, areaData);
         tools?.updateArea();
         const data = await activePolicyLoad;
         if (currentPolicyRequest !== request) return;
         policyData = data;
-        activePolicy = L.geoJSON(theme.minZoom ? null : data.features, {
-            pane: 'policy', interactive: false, style: stylePolicy,
+        activePolicy = L.geoJSON(null, {
+            pane: 'policy', interactive: false,
+            style: feature => styleTheme(feature, themes[feature.properties.policyTheme], depthSelect.value),
         }).addTo(map);
+        describeDepth();
         renderPolicy();
+        renderLegend();
         renderLocation();
     } catch (error) {
         if (currentPolicyRequest !== request) return;
         console.error(error);
+        activePolicy?.remove();
+        activePolicy = undefined;
+        policyData = undefined;
         layerStatus.textContent = 'De beleidskaart kon niet laden.';
         retry.hidden = false;
         renderLocation();
     }
 }
 
-function applyFollowPolicy() {
-    const policy = followPolicy.checked && activeLocation?.status;
-    if (!policy) {
-        followStatus.textContent = followPolicy.checked ? 'Kies een locatie binnen een gemeente om de beleidskaart automatisch te kiezen.' : '';
-        return;
-    }
-    const pair = pairedLayers.find(layers => layers.includes(layerSelect.value));
-    layerSelect.value = pair[Number(policy.state === 'new')];
-    const name = activeLocation.municipality.naam;
-    followStatus.textContent = name + ' · ' + policy.label;
-}
-
-layerSelect.addEventListener('change', () => {
-    applyFollowPolicy();
-    changePolicy();
-});
-followPolicy.addEventListener('change', () => {
-    applyFollowPolicy();
-    changePolicy();
-    if (activeLocation) locatePolicy(activeLocation);
-});
+layerSelect.addEventListener('change', changePolicy);
 retry.addEventListener('click', changePolicy);
 depthSelect.addEventListener('change', () => {
-    activePolicy?.setStyle(stylePolicy);
-    renderLocation();
+    describeDepth();
+    renderPolicy();
+    renderLegend();
     renderTransition();
+    renderLocation();
 });
 opacity.addEventListener('input', () => {
     element('opacity-value').value = `${opacity.value}%`;
-    activePolicy?.setStyle(stylePolicy);
+    activePolicy?.setStyle(feature => styleTheme(feature, themes[feature.properties.policyTheme], depthSelect.value));
 });
 map.on('moveend', () => {
     renderPolicy();
@@ -412,19 +380,14 @@ let applicationRequest;
 let applicationController;
 
 function areaData(source, signal) {
-    if (themeSource() === source && policyData) return Promise.resolve(policyData);
     return loadData(source, kaartbestanden[source], signal);
-}
-
-function themeSource() {
-    return selectedTheme().source;
 }
 
 function pointOf({ latlng }) {
     return [latlng.lng, latlng.lat];
 }
 
-function addEarlierValues(container, hits) {
+function addEarlierValues(container, hits, includeExcavation) {
     container.append(make('h3', 'Beleidskaart 2015-2026'));
     if (!hits.length) {
         container.append(make('p', 'Geen vlak gevonden in de eerdere kaart.'));
@@ -436,25 +399,30 @@ function addEarlierValues(container, hits) {
     for (const { properties } of hits) {
         const table = make('table', '', 'policy-table');
         const heading = table.createTHead().insertRow();
-        for (const label of ['Bodemlaag', 'Ontgraving', 'Toepassing kaart', 'Toepassing nota']) {
+        const labels = ['Bodemlaag', ...(includeExcavation ? ['Ontgraving'] : []), 'Toepassing kaart', 'Toepassing nota'];
+        for (const label of labels) {
             const th = make('th', label);
             th.scope = 'col';
             heading.append(th);
         }
         const body = table.createTBody();
-        for (const [label, suffix] of [['Bovengrond', 'BG'], ['Ondergrond', 'OG']]) {
+        for (const [suffix, label] of Object.entries(earlierDepths)) {
             const row = body.insertRow();
-            for (const value of [label, properties['BKK_O' + suffix], properties['BKK_T' + suffix], properties['NOTA_T' + suffix]]) {
+            const values = [label, ...(includeExcavation ? [properties['BKK_O' + suffix]] : []),
+                properties['BKK_T' + suffix], properties['NOTA_T' + suffix]];
+            for (const value of values) {
                 row.insertCell().textContent = value || '—';
             }
         }
         container.append(table);
     }
-    container.append(make('p', 'Bodemlagen volgens de eerdere bronkaart. Raadpleeg de lokale nota voor diepte en voorwaarden.'));
+    const functions = cardValues(hits, 'BFK');
+    if (functions) container.append(make('p', 'Bodemfunctieklasse · ' + functions));
+    container.append(make('p', 'Bodemlagen volgens de bronkaart. Raadpleeg de lokale nota voor diepte en voorwaarden.'));
 }
 
 function cardValues(hits, field) {
-    return [...new Set(hits.map(({ properties }) => properties[field]).filter(Boolean))].join(' / ');
+    return [...new Set((hits ?? []).map(({ properties }) => properties[field]).filter(Boolean))].join(' / ');
 }
 
 function addNewValues(container, state) {
@@ -465,7 +433,7 @@ function addNewValues(container, state) {
         container.append(make('p', state.applicationError ? 'Nieuwe kaartwaarden konden niet worden opgehaald.' : 'Nieuwe kaartwaarden laden…'));
         return;
     }
-    if (!state.application.length && !state.excavation.length) {
+    if (!state.application.length && !state.excavation?.length) {
         container.append(make('p', 'Geen kaartwaarden gevonden op dit punt.'));
         return;
     }
@@ -494,15 +462,25 @@ function addNewValues(container, state) {
     }
 }
 
-function usesNewPolicy(state) {
-    return state?.status?.state === 'new';
+function addExcavationValues(container, state) {
+    container.append(make('h3', 'Ontgraving · nieuw beleid (2026)'));
+    if (!state.excavation) {
+        container.append(make('p', state.excavationError ? 'Ontgravingskaart kon niet worden geladen.' : 'Ontgravingsklasse laden…'));
+        return;
+    }
+    const list = make('dl', '', 'selected-layer-fields');
+    const depth = depthSelect.value;
+    addField(list, 'Bodemlaag', depths[depth]);
+    addField(list, 'Ontgravingsklasse', cardValues(state.excavation, 'Ontgr' + depth) || 'Geen klasse gevonden');
+    addField(list, 'Bodemzone', cardValues(state.excavation, 'ZONE_BG'));
+    container.append(list);
 }
 
 function renderTransition() {
     const state = activeLocation;
     element('location-context').hidden = !state;
     element('location-guidance').hidden = !state?.municipality;
-    const showNew = usesNewPolicy(state);
+    const showNew = state?.status?.state === 'plan';
     element('origin-control').hidden = !showNew;
     municipalityInfo.replaceChildren();
     transitionValues.replaceChildren();
@@ -521,15 +499,18 @@ function renderTransition() {
     municipalityInfo.append(make('strong', state.municipality.naam));
     if (showNew) {
         addNewValues(transitionValues, state);
-    } else if (state.earlier) {
-        addEarlierValues(transitionValues, state.earlier);
+        return;
+    }
+    if (state.status.state === 'council') addExcavationValues(transitionValues, state);
+    if (state.earlier) {
+        addEarlierValues(transitionValues, state.earlier, state.status.state === 'earlier');
     } else {
         transitionValues.append(make('p', state.earlierError ? 'Eerdere kaartwaarden konden niet worden opgehaald.' : 'Eerdere kaartwaarden laden…'));
     }
 }
 
 async function updateApplication(state) {
-    if (!usesNewPolicy(state)) return;
+    if (state.status?.state !== 'plan') return;
     const source = origin.value === 'inside' ? 'toepassing-maatwerk' : 'toepassing-generiek';
     state.applicationSource = source;
     const point = pointOf(state);
@@ -552,7 +533,7 @@ async function updateApplication(state) {
             entry.request,
             areaData('zones'),
         ]);
-        if (activeLocation !== state || applicationRequest !== entry || !usesNewPolicy(state)) return;
+        if (activeLocation !== state || applicationRequest !== entry) return;
         state.application = application.index.at(point);
         state.excavation = excavation.index.at(point);
     } catch (error) {
@@ -571,8 +552,6 @@ async function locatePolicy(state) {
         const matches = municipalities.index.at(point);
         if (matches.length !== 1) {
             state.boundaryState = matches.length ? 'ambiguous' : 'outside';
-            if (followPolicy.checked) followStatus.textContent = matches.length
-                ? 'Kies een punt binnen één gemeente.' : 'Dit punt ligt buiten de gemeentelijke dekking van de viewer.';
             renderTransition();
             renderLocation();
             return;
@@ -580,26 +559,30 @@ async function locatePolicy(state) {
         state.boundaryState = 'ready';
         state.municipality = matches[0].properties;
         state.status = transitionStatus(state.municipality.code);
-        if (followPolicy.checked) {
-            const before = layerSelect.value;
-            applyFollowPolicy();
-            if (before !== layerSelect.value || !activePolicyLoad) changePolicy();
-        }
         renderTransition();
     } catch (error) {
         if (activeLocation !== state) return;
         console.error(error);
         state.boundaryState = 'error';
-        if (followPolicy.checked) followStatus.textContent = 'Gemeentegrenzen zijn tijdelijk niet beschikbaar.';
         renderTransition();
         renderLocation();
         return;
     }
 
     renderLocation();
-    if (usesNewPolicy(state)) {
+    if (state.status.state === 'plan') {
         await updateApplication(state);
         return;
+    }
+    if (mapUsesNew(state.status.state, 'ontgraving')) {
+        areaData('zones').then(data => {
+            state.excavation = data.index.at(point);
+        }).catch(error => {
+            console.error(error);
+            state.excavationError = true;
+        }).finally(() => {
+            if (activeLocation === state) renderTransition();
+        });
     }
     try {
         const earlier = await areaData('functie');
@@ -630,17 +613,21 @@ function renderSelectedLayer(point) {
         return section;
     }
 
-    const theme = selectedTheme();
-    const matches = policyData.index.at(point);
+    const { theme, matches } = policyData.at(point, activeLocation.status.state);
+    const depth = depthSelect.value;
+    const field = fieldForDepth(theme, depth);
+    if (!field) {
+        body.append(make('p', 'De beleidskaart 2015-2026 heeft hier geen afzonderlijke tussenlaag.'));
+        return section;
+    }
     if (!matches.length) body.append(make('p', 'Geen kaartvlak gevonden in de geselecteerde beleidskaart.'));
     if (matches.length > 1) body.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
     for (const { properties } of matches) {
         const list = make('dl', '', 'selected-layer-fields');
-        addField(list, 'Bodemzone', properties.ZONE_BG);
+        addField(list, 'Bodemzone', zoneForDepth(properties, depth));
         if (theme.depthField || theme.depthFields) {
-            const depth = depthSelect.value;
             addField(list, 'Bodemlaag', (theme.earlier ? earlierDepths : depths)[depth]);
-            addField(list, theme.detail ?? 'Ontgravingsklasse', properties[themeField()]);
+            addField(list, theme.detail ?? 'Ontgravingsklasse', properties[field]);
             addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
         }
         addField(list, 'Bodemfunctieklasse', properties.bfk ?? properties.BFK);
@@ -665,14 +652,13 @@ function renderLocation() {
     const coordinates = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
     element('location-label').textContent = name ?? coordinates;
     panel.replaceChildren();
-    const showSelectedLayer = activeLocation.boundaryState !== 'loading' && !usesNewPolicy(activeLocation);
+    const showSelectedLayer = activeLocation.municipality && activeLocation.status.state !== 'plan';
     if (showSelectedLayer) panel.append(renderSelectedLayer(point));
 
 }
 
 function showLocation(latlng, name) {
     activeLocation = { latlng, name, boundaryState: 'loading' };
-    if (followPolicy.checked) followStatus.textContent = 'Gemeente bepalen…';
     tools?.pointSignals(latlng);
     renderTransition();
     locatePolicy(activeLocation);
@@ -683,7 +669,6 @@ map.on('click', ({ latlng }) => tools.selectPoint(latlng));
 element('close-location').addEventListener('click', () => {
     activeLocation = undefined;
     tools?.pointSignals();
-    applyFollowPolicy();
     selectedPoint.remove();
     if (!activePolicy) changePolicy();
     renderTransition();
@@ -744,28 +729,22 @@ createSignals();
 const context = { element, make, map, showLocation, loadData, areaData };
 tools = installTools({
     ...context,
-    selectedPolicy: () => {
-        const theme = selectedTheme();
-        return {
-            theme, name: layerSelect.selectedOptions[0].label,
-            promise: activePolicyLoad ?? areaData(theme.source),
-            fieldForDepth: depth => fieldForDepth(theme, depth),
-        };
-    },
-});
-installComparison({
-    ...context, makeBasemap, themes, viewport, styleTheme, swatch,
-    selection: () => ({ layer: layerSelect.value, depth: depthSelect.value, point: activeLocation?.latlng }),
+    selectedPolicy: () => ({
+        kind: layerSelect.value,
+        name: layerSelect.selectedOptions[0].label,
+        promise: activePolicyLoad,
+    }),
 });
 const sharing = installShare({
     ...context, tools, signals: signalControls,
     settings: () => ({
         layer: layerSelect.value, depth: depthSelect.value, background: basemapSelect.value,
-        opacity: Number(opacity.value), transition: transitionToggle.checked, follow: followPolicy.checked,
+        opacity: Number(opacity.value), transition: transitionToggle.checked,
         origin: origin.value, active: activeLocation,
     }),
     setOptions: state => {
-        if (Object.hasOwn(themes, state.layer)) layerSelect.value = state.layer;
+        const kind = Object.hasOwn(olderLayerLinks, state.layer) ? olderLayerLinks[state.layer] : state.layer;
+        if (Object.hasOwn(policyThemes, kind)) layerSelect.value = kind;
         if ([...basemapSelect.options].some(option => option.value === state.background)) {
             basemapSelect.value = state.background;
             changeBasemap();
@@ -775,11 +754,8 @@ const sharing = installShare({
             element('opacity-value').value = opacity.value + '%';
         }
         if ([...origin.options].some(option => option.value === state.origin)) origin.value = state.origin;
-        followPolicy.checked = state.follow === true;
-        applyFollowPolicy();
         transitionToggle.checked = state.transition === true;
         if (transitionToggle.checked) transitionToggle.dispatchEvent(new Event('change'));
-        updateDepthOptions(selectedTheme());
         if ([...depthSelect.options].some(option => option.value === state.depth)) depthSelect.value = state.depth;
     },
 });
