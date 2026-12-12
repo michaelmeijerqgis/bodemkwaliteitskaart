@@ -11,7 +11,7 @@
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=13"></script>
+    <script type="module" src="js/viewer.js?v=14"></script>
 </head>
 <body>
     <header class="app-header">
@@ -107,6 +107,10 @@
                     <option value="2016">Luchtfoto · 2016</option>
                 </select>
                 <p id="background-status" class="status" role="status"></p>
+                <label class="signal-choice" for="parcel-overlay">
+                    <input type="checkbox" id="parcel-overlay" aria-describedby="parcel-overlay-status"> Kadastrale percelen
+                </label>
+                <p id="parcel-overlay-status" class="status" role="status"></p>
                 <a class="small-link" href="https://www.topotijdreis.nl/" target="_blank" rel="noopener">Oudere kaarten en foto’s via Topotijdreis</a>
             </section>
 

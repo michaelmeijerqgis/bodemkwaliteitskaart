@@ -38,6 +38,8 @@ De lagen **Verontreinigingscontouren** en **Zorgmaatregelen** komen uit de aange
 
 Het kaartblad bij **Perceel- en locatiecheck** bevat een kaart die inzoomt op het gekozen vlak, de oppervlaktetabel en de gevonden bodemsignalen. Via de afdrukdialoog kan het kaartblad als PDF worden opgeslagen.
 
+Onder **Achtergrond** kan de laag **Kadastrale percelen** apart worden aangezet. Vanaf zoomniveau 17 toont deze laag perceelgrenzen en perceelnummers via de WMS van de Kadastrale Kaart van Kadaster / PDOK. De keuze wordt opgenomen in een gedeelde kaartlink.
+
 ## Publicatie en testen
 
 GitHub Pages publiceert vanaf `main` en `/(root)`. Voor lokaal testen start je in deze map een HTTP-server.

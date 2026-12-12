@@ -63,6 +63,47 @@ function changeBasemap() {
 basemapSelect.addEventListener('change', changeBasemap);
 changeBasemap();
 
+const parcelToggle = element('parcel-overlay');
+const parcelStatus = element('parcel-overlay-status');
+const parcelMinZoom = 17;
+const parcelPane = map.createPane('parcels');
+parcelPane.style.zIndex = 425;
+parcelPane.style.pointerEvents = 'none';
+const parcelOverlay = L.tileLayer.wms('https://service.pdok.nl/kadaster/brk-kadastrale-kaart/wms/v5_0', {
+    layers: 'KadastraleGrens,Label',
+    format: 'image/png',
+    transparent: true,
+    version: '1.3.0',
+    pane: 'parcels',
+    minZoom: parcelMinZoom,
+    maxZoom: 20,
+    attribution: 'Kadastrale kaart © Kadaster / PDOK',
+});
+let parcelTileLoaded = false;
+parcelOverlay.on('loading', () => { parcelTileLoaded = false; });
+parcelOverlay.on('tileload', () => {
+    parcelTileLoaded = true;
+    if (map.hasLayer(parcelOverlay)) parcelStatus.textContent = '';
+});
+parcelOverlay.on('load', () => {
+    if (map.hasLayer(parcelOverlay) && !parcelTileLoaded) {
+        parcelStatus.textContent = 'De perceelgrenzen konden niet worden geladen.';
+    }
+});
+
+function updateParcelOverlay() {
+    if (!parcelToggle.checked || map.getZoom() < parcelMinZoom) {
+        parcelOverlay.remove();
+        parcelStatus.textContent = parcelToggle.checked ? 'Zoom verder in om de perceelgrenzen te zien.' : '';
+        return;
+    }
+    parcelStatus.textContent = '';
+    if (!map.hasLayer(parcelOverlay)) parcelOverlay.addTo(map);
+}
+
+parcelToggle.addEventListener('change', updateParcelOverlay);
+map.on('zoomend', updateParcelOverlay);
+
 const dataCache = new Map();
 async function fetchLayer(files, signal) {
     const features = [];
@@ -741,7 +782,7 @@ const sharing = installShare({
     ...context, makeBasemap, tools, signals: signalControls,
     settings: () => ({
         layer: layerSelect.value, depth: depthSelect.value, background: basemapSelect.value,
-        opacity: Number(opacity.value), transition: transitionToggle.checked,
+        opacity: Number(opacity.value), transition: transitionToggle.checked, parcels: parcelToggle.checked,
         origin: origin.value, active: activeLocation,
     }),
     setOptions: state => {
@@ -756,6 +797,8 @@ const sharing = installShare({
             element('opacity-value').value = opacity.value + '%';
         }
         if ([...origin.options].some(option => option.value === state.origin)) origin.value = state.origin;
+        parcelToggle.checked = state.parcels === true;
+        updateParcelOverlay();
         transitionToggle.checked = state.transition === true;
         if (transitionToggle.checked) transitionToggle.dispatchEvent(new Event('change'));
         if ([...depthSelect.options].some(option => option.value === state.depth)) depthSelect.value = state.depth;
