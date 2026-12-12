@@ -2,9 +2,10 @@ import { FeatureIndex } from './geo.js?v=9';
 import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=13';
 import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
+import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=16';
 import { signalSources } from './references.js?v=11';
 import { installTools } from './location-tools.js?v=15';
-import { installShare } from './share.js?v=15';
+import { installShare } from './share.js?v=16';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -132,6 +133,7 @@ function loadData(key, files, signal) {
 
 const layerSelect = element('layer');
 const depthSelect = element('depth');
+const applicationClassSelect = element('application-class');
 const opacity = element('opacity');
 const layerStatus = element('layer-status');
 const legend = element('legend');
@@ -150,7 +152,25 @@ const selectedPoint = L.circleMarker([0, 0], {
     radius: 6, color: '#173d36', weight: 3, fillColor: '#ffffff', fillOpacity: 1, interactive: false,
 });
 
+function chosenApplicationClass() {
+    return layerSelect.value === 'toepassing' ? applicationClassSelect.value : '';
+}
+
+function describeApplicationFilter() {
+    element('application-filter-control').hidden = layerSelect.value !== 'toepassing';
+    element('application-filter-note').hidden = !chosenApplicationClass();
+}
+
 function styleTheme({ properties }, theme, depth) {
+    const groundClass = chosenApplicationClass();
+    const fillOpacity = (100 - Number(opacity.value)) / 100;
+    if (groundClass) {
+        const outcome = applicationOutcomes[applicationOutcome(properties, theme, depth, groundClass)];
+        return {
+            color: '#34433f', weight: 0.85, opacity: 0.55,
+            fillColor: outcome.color, fillOpacity, dashArray: outcome.dashArray ?? null,
+        };
+    }
     const rawValue = properties[fieldForDepth(theme, depth)];
     const value = theme.earlier ? earlierClass(rawValue) : rawValue;
     return {
@@ -158,7 +178,8 @@ function styleTheme({ properties }, theme, depth) {
         weight: 0.85,
         opacity: 0.55,
         fillColor: theme.colors[value] ?? '#ffffff',
-        fillOpacity: (100 - Number(opacity.value)) / 100,
+        fillOpacity,
+        dashArray: null,
     };
 }
 
@@ -175,9 +196,14 @@ function renderLegend() {
         const theme = themes[key];
         if (fieldForDepth(theme, depthSelect.value)) Object.assign(colors, theme.colors);
     }
-    legend.replaceChildren(...Object.entries(colors).map(([label, color]) => {
+    const outcomes = chosenApplicationClass() && Object.keys(colors).length
+        ? Object.values(applicationOutcomes)
+        : Object.entries(colors).map(([label, color]) => ({ label, color }));
+    legend.replaceChildren(...outcomes.map(({ label, color, dashArray }) => {
         const li = make('li');
-        li.append(swatch(color), make('span', label));
+        const icon = swatch(color);
+        if (dashArray) icon.style.borderStyle = 'dashed';
+        li.append(icon, make('span', label));
         return li;
     }));
 }
@@ -279,6 +305,7 @@ async function changePolicy() {
     policyData = undefined;
     retry.hidden = true;
     describeDepth();
+    describeApplicationFilter();
     renderLegend();
     renderLocation();
     if (location.protocol === 'file:' || typeof DecompressionStream !== 'function') {
@@ -317,6 +344,12 @@ depthSelect.addEventListener('change', () => {
     renderPolicy();
     renderLegend();
     renderTransition();
+    renderLocation();
+});
+applicationClassSelect.addEventListener('change', () => {
+    describeApplicationFilter();
+    activePolicy?.setStyle(feature => styleTheme(feature, themes[feature.properties.policyTheme], depthSelect.value));
+    renderLegend();
     renderLocation();
 });
 opacity.addEventListener('input', () => {
@@ -679,6 +712,25 @@ function renderSelectedLayer(point) {
     return section;
 }
 
+function renderApplicationMatch(container, point, status, groundClass) {
+    if (!policyData) return;
+    const { theme, matches } = policyData.at(point, status.state);
+    const depth = depthSelect.value;
+    const results = [...new Set(matches.length
+        ? matches.map(({ properties }) => applicationOutcome(properties, theme, depth, groundClass))
+        : ['unknown'])];
+    const section = make('section', '', 'selected-layer');
+    section.append(make('h3', 'Grond van klasse ' + groundClass, 'selected-layer-heading'));
+    const body = make('div', '', 'selected-layer-body');
+    if (results.length > 1) body.append(make('p', 'Meerdere toepassingsklassen op dit punt. Controleer de lokale voorwaarden.'));
+    for (const result of results) {
+        body.append(make('p', applicationOutcomes[result].label, 'selected-layer-name'));
+    }
+    body.append(make('p', 'Bodemlaag · ' + (theme.earlier ? earlierDepthLabel(depth, matches[0]?.properties) ?? depths[depth] : depths[depth])));
+    section.append(body);
+    container.append(section);
+}
+
 function renderLocation() {
     const panel = element('location-content');
     element('close-location').hidden = !activeLocation;
@@ -693,6 +745,8 @@ function renderLocation() {
     panel.replaceChildren();
     const showSelectedLayer = activeLocation.municipality && activeLocation.status.state !== 'plan';
     if (showSelectedLayer) panel.append(renderSelectedLayer(point));
+    const groundClass = chosenApplicationClass();
+    if (groundClass && activeLocation.municipality) renderApplicationMatch(panel, point, activeLocation.status, groundClass);
 
 }
 
@@ -772,11 +826,14 @@ const sharing = installShare({
     settings: () => ({
         layer: layerSelect.value, depth: depthSelect.value, background: basemapSelect.value,
         opacity: Number(opacity.value), transition: transitionToggle.checked, parcels: parcelToggle.checked,
-        origin: origin.value, active: activeLocation,
+        origin: origin.value, applicationClass: chosenApplicationClass(), active: activeLocation,
     }),
     setOptions: state => {
         const kind = Object.hasOwn(olderLayerLinks, state.layer) ? olderLayerLinks[state.layer] : state.layer;
         if (Object.hasOwn(policyThemes, kind)) layerSelect.value = kind;
+        if (state.applicationClass === 'Wonen' || state.applicationClass === 'Industrie') {
+            applicationClassSelect.value = state.applicationClass;
+        }
         if ([...basemapSelect.options].some(option => option.value === state.background)) {
             basemapSelect.value = state.background;
             changeBasemap();

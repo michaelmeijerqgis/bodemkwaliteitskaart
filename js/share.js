@@ -58,13 +58,14 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         printedMap.style.setProperty('--print-map-height', height + 'px');
         printedMap.style.setProperty('--print-map-scale', Math.min(1, 680 / width, 400 / height));
         printDetails.replaceChildren(make('h2', 'Kaartblad bodemkwaliteitskaart'));
-        const { active } = settings();
+        const { active, applicationClass } = settings();
         const [x, y] = coordinatesOf(active?.latlng ?? map.getCenter());
         printDetails.append(
             make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
             make('p', (active ? 'Locatie ' + (active.name ? active.name + ' · ' : '') : 'Kaartcentrum ') + y.toFixed(5) + ', ' + x.toFixed(5)),
             make('p', element('layer').selectedOptions[0].label + (element('depth-control').hidden ? '' : ' · ' + element('depth').selectedOptions[0].label)),
         );
+        if (applicationClass) printDetails.append(make('p', 'Filter · grond van klasse ' + applicationClass));
         const legend = element('legend').cloneNode(true);
         legend.removeAttribute('id');
         printDetails.append(make('h3', 'Legenda beleidskaart'), legend);

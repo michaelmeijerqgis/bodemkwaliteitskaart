@@ -11,7 +11,7 @@
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=15"></script>
+    <script type="module" src="js/viewer.js?v=16"></script>
 </head>
 <body>
     <header class="app-header">
@@ -68,6 +68,15 @@
                         <option value="OG">Ondergrond (0,5–2,0 of 1,0–2,0 m-mv)</option>
                     </select>
                     <p id="depth-note" class="help"></p>
+                </div>
+                <div id="application-filter-control">
+                    <label for="application-class">Waar kan ik deze grond toepassen?</label>
+                    <select id="application-class" aria-describedby="application-filter-note">
+                        <option value="">Alle toepassingseisen</option>
+                        <option value="Wonen">Grond van klasse Wonen</option>
+                        <option value="Industrie">Grond van klasse Industrie</option>
+                    </select>
+                    <p id="application-filter-note" class="help" hidden>Indicatie voor de gekozen bodemlaag. Controleer herkomst, gebruik en aanvullende eisen, zoals PFAS.</p>
                 </div>
                 <p id="layer-status" class="status" role="status"></p>
                 <button id="retry" type="button" hidden>Opnieuw laden</button>
