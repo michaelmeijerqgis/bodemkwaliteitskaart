@@ -40,7 +40,7 @@ Het kaartblad bij **Perceel- en locatiecheck** bevat een kaart die inzoomt op he
 
 Onder **Achtergrond** kan de laag **Kadastrale percelen** apart worden aangezet. Vanaf zoomniveau 17 toont deze laag perceelgrenzen en perceelnummers via de WMS van de Kadastrale Kaart van Kadaster / PDOK. De keuze wordt opgenomen in een gedeelde kaartlink.
 
-Bij kaartlaag **Toepassing** kan de gebruiker filteren op grond van klasse **Wonen** of **Industrie**. De kaart vergelijkt de gekozen grondklasse met de toepassingseis voor de gekozen bodemlaag en geldende beleidsfase. Een passende klasse met gebiedsspecifieke voorwaarden krijgt een aparte kleur. Uitgesloten of onbekende vlakken krijgen geen beoordeling. De keuze wordt meegenomen in een gedeelde kaartlink.
+Bij kaartlaag **Toepassing** kan de gebruiker filteren op grond van klasse **Wonen** of **Industrie**. De kaart vergelijkt de gekozen grondklasse met de toepassingseis voor de gekozen bodemlaag en geldende beleidsfase. Een passende klasse met gebiedsspecifieke voorwaarden krijgt een aparte kleur. Een expliciete LMW of gebiedsspecifieke klasse uit de nota blijft als bijzondere voorwaarde zichtbaar als de bodemkwaliteitskaart het vlak uitsluit. Voor uitgesloten vlakken zonder zo’n nota-eis, water en onbekende waarden geeft het filter geen beoordeling. De keuze wordt meegenomen in een gedeelde kaartlink.
 
 ## Publicatie en testen
 
