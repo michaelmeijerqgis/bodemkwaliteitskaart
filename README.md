@@ -32,11 +32,11 @@ De lagen **Verontreinigingscontouren** en **Zorgmaatregelen** komen uit de aange
 
 ## Kaarttools
 
-- **Perceel- en locatiecheck** gebruikt de Kadastrale Kaart van Kadaster / PDOK bij een perceelkeuze. Een ingetekend werkvak kan maximaal 120 hoekpunten bevatten. Beide vormen van selectie hebben een maximale oppervlakte van 25 km². De viewer bepaalt snijvlakken met de geselecteerde beleidskaart en rapporteert afgeronde oppervlakten per bodemlaag. De geometrie wordt verwerkt met polygon-clipping, meegeleverd inclusief licentie in `js/vendor/`.
+- **Perceel- en locatiecheck** gebruikt de Kadastrale Kaart van Kadaster / PDOK bij een perceelkeuze. Een ingetekend werkvak kan maximaal 120 hoekpunten bevatten. Beide vormen van selectie hebben een maximale oppervlakte van 25 km². De viewer vat Toepassing, Ontgraving en Bodemfunctieklasse samen, inclusief de beschikbare bodemsignalen. De samenvatting gebruikt per gemeente de kaarten die bij de geregistreerde beleidsfase horen en rapporteert afgeronde oppervlakten. Het sluiten van het werkvakvenster wist het geselecteerde vlak en de bijbehorende markeringen. De geometrie wordt verwerkt met polygon-clipping, meegeleverd inclusief licentie in `js/vendor/`.
 - **Grondverzetcheck** toont kaartwaarden voor twee gekozen punten. De bodemlaag wordt per bronkaart gekozen. Een keuze bij herkomst of gebruik beschrijft de situatie voor de gebruiker. Voor een beoordeling zijn ook de partijkwaliteit, een bewijsmiddel, vooronderzoek en de lokale voorwaarden nodig.
 - **Kopieer kaartlink** bewaart kaartinstellingen, kaartuitsnede, het gekozen punt en een perceelreferentie of ingetekend vlak in de URL-fragmenttekst. **Kaartblad afdrukken** neemt de kaartuitsnede, legenda, raadpleegdatum en beschikbare locatie- of analyseresultaten mee. De browser kan het kaartblad als PDF opslaan.
 
-Het kaartblad bij **Perceel- en locatiecheck** bevat een kaart die inzoomt op het gekozen vlak, de oppervlaktetabel en de gevonden bodemsignalen. Via de afdrukdialoog kan het kaartblad als PDF worden opgeslagen.
+Het kaartblad bij **Perceel- en locatiecheck** bevat een kaart die inzoomt op het gekozen vlak, de oppervlaktetabellen van de drie beleidskaarten en de gevonden bodemsignalen. Via de afdrukdialoog kan het kaartblad als PDF worden opgeslagen.
 
 Onder **Achtergrond** kan de laag **Kadastrale percelen** apart worden aangezet. Vanaf zoomniveau 17 toont deze laag perceelgrenzen en perceelnummers via de WMS van de Kadastrale Kaart van Kadaster / PDOK. De keuze wordt opgenomen in een gedeelde kaartlink.
 

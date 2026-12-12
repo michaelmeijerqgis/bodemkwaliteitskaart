@@ -1,6 +1,6 @@
 import { areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=9';
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
-import { fieldForDepth, zoneForDepth } from './current-policy.js?v=13';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
 import { signalSources } from './references.js?v=11';
 import { installTransfer } from './transfer.js?v=13';
 
@@ -42,7 +42,7 @@ async function findParcel(point, id, signal) {
 }
 
 export function installTools(context) {
-    const { element, make, map, showLocation, loadData, selectedPolicy } = context;
+    const { element, make, map, showLocation, clearLocation, loadData, areaData } = context;
     const workspace = element('map-tools');
     const areaTool = element('area-tool');
     const areaResult = element('area-results');
@@ -84,6 +84,8 @@ export function installTools(context) {
 
     function setTool(next) {
         if (tool === next) return;
+        if (tool === 'area') clearArea();
+        if (next === 'area') clearLocation();
         tool = next;
         setPickMode(undefined);
         sketch?.remove();
@@ -94,7 +96,6 @@ export function installTools(context) {
         transferTool.hidden = next !== 'transfer';
         element('location-panel').classList.toggle('tool-active', Boolean(next));
         element('map-tools-title').textContent = next === 'area' ? 'Perceel- en locatiecheck' : 'Grondverzetcheck';
-        if (next === 'area') updateArea();
     }
 
     function requestParcel(latlng, id) {
@@ -155,6 +156,8 @@ export function installTools(context) {
         areaRun++;
         areaLayer?.remove();
         hitLayer?.remove();
+        areaLayer = undefined;
+        hitLayer = undefined;
         areaResult.replaceChildren();
         element('clear-area').hidden = true;
         printActions.hidden = true;
@@ -281,36 +284,12 @@ export function installTools(context) {
         checkSignals(list, undefined, coordinatesOf(latlng), () => run === pointRun);
     }
 
-    async function updateArea() {
-        if (!area) return;
-        const run = ++areaRun;
-        printButton.disabled = true;
-        const current = () => run === areaRun;
-        areaResult.replaceChildren();
-        if (!clip) {
-            areaResult.append(make('p', 'De ruimtelijke analyse kon niet worden geladen.'));
-            printButton.disabled = false;
-            return;
-        }
-        const { geometry } = area;
-        const { kind, name, promise } = selectedPolicy();
-        areaResult.append(make('h3', name));
+    async function renderAreaPolicy(section, kind, geometry, current) {
         const classes = make('div');
+        section.append(classes);
         classes.append(make('p', 'Zones en oppervlakten berekenen…'));
-        const signalPanel = make('section');
-        areaResult.append(classes, signalPanel);
-        const list = signalHeading(signalPanel);
-        list.append(make('li', 'Bronlagen laden…'));
-        const signalsReady = checkSignals(list, geometry, undefined, current).catch(error => {
-            console.error(error);
-            if (current()) list.replaceChildren(make('li', 'De bodemsignalen konden niet worden weergegeven.'));
-        });
         try {
-            if (!promise) {
-                classes.replaceChildren(make('p', 'Kies een beschikbare beleidskaart om oppervlakten te berekenen.'));
-                return;
-            }
-            const data = await promise;
+            const data = await loadPolicyView(kind, areaData);
             if (!current()) return;
             const earlier = themes[policyThemes[kind].earlier];
             const entries = earlier.field ? [['', 'Alle dieptes']] : Object.entries(depths)
@@ -348,10 +327,44 @@ export function installTools(context) {
             if (!current()) return;
             console.error(error);
             classes.replaceChildren(make('p', 'De oppervlakten konden voor deze kaart niet worden berekend.'));
-        } finally {
-            await signalsReady;
-            if (current()) printButton.disabled = false;
         }
+    }
+
+    async function updateArea() {
+        const run = ++areaRun;
+        printButton.disabled = true;
+        const current = () => run === areaRun;
+        areaResult.replaceChildren();
+        if (!clip) {
+            areaResult.append(make('p', 'De ruimtelijke analyse kon niet worden geladen.'));
+            printButton.disabled = false;
+            return;
+        }
+
+        const { geometry } = area;
+        const summaries = [
+            ['toepassing', 'Toepassing'],
+            ['ontgraving', 'Ontgraving'],
+            ['functie', 'Bodemfunctieklasse'],
+        ].map(([kind, name]) => {
+            const section = make('section');
+            section.append(make('h3', name));
+            areaResult.append(section);
+            return renderAreaPolicy(section, kind, geometry, current);
+        });
+
+        const signalPanel = make('section');
+        areaResult.append(signalPanel);
+        const list = signalHeading(signalPanel);
+        list.append(make('li', 'Bronlagen laden…'));
+        const signalsReady = checkSignals(list, geometry, undefined, current).catch(error => {
+            if (!current()) return;
+            console.error(error);
+            list.replaceChildren(make('li', 'De bodemsignalen konden niet worden weergegeven.'));
+        });
+
+        await Promise.all([...summaries, signalsReady]);
+        if (current()) printButton.disabled = false;
     }
 
     function getAreaReport() {
@@ -467,7 +480,7 @@ export function installTools(context) {
     }
 
     return {
-        selectPoint, updateArea, pointSignals, getAreaLink, restoreArea, getAreaReport,
+        selectPoint, pointSignals, getAreaLink, restoreArea, getAreaReport,
         getPrintSections: () => [!areaTool.hidden && area ? areaResult : null, !transferTool.hidden ? element('transfer-results') : null],
         get areaLabel() { return area && areaHelp.textContent; },
     };

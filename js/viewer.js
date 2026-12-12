@@ -3,8 +3,8 @@ import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes
 import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
 import { signalSources } from './references.js?v=11';
-import { installTools } from './location-tools.js?v=13';
-import { installShare } from './share.js?v=13';
+import { installTools } from './location-tools.js?v=15';
+import { installShare } from './share.js?v=15';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -138,7 +138,6 @@ const legend = element('legend');
 const retry = element('retry');
 let activePolicy;
 let currentPolicyRequest;
-let activePolicyLoad;
 let tools;
 let policyData;
 let signalControls = [];
@@ -278,7 +277,6 @@ async function changePolicy() {
     activePolicy?.remove();
     activePolicy = undefined;
     policyData = undefined;
-    activePolicyLoad = undefined;
     retry.hidden = true;
     describeDepth();
     renderLegend();
@@ -289,9 +287,7 @@ async function changePolicy() {
     }
     layerStatus.textContent = 'Beleidskaart laden…';
     try {
-        activePolicyLoad = loadPolicyView(kind, areaData);
-        tools?.updateArea();
-        const data = await activePolicyLoad;
+        const data = await loadPolicyView(kind, areaData);
         if (currentPolicyRequest !== request) return;
         policyData = data;
         activePolicy = L.geoJSON(null, {
@@ -709,14 +705,14 @@ function showLocation(latlng, name) {
     renderLocation();
 }
 map.on('click', ({ latlng }) => tools.selectPoint(latlng));
-element('close-location').addEventListener('click', () => {
+function clearLocation() {
     activeLocation = undefined;
     tools?.pointSignals();
     selectedPoint.remove();
-    if (!activePolicy) changePolicy();
     renderTransition();
     renderLocation();
-});
+}
+element('close-location').addEventListener('click', clearLocation);
 
 const searchForm = element('address-search');
 const address = element('address');
@@ -769,15 +765,8 @@ searchForm.addEventListener('submit', async event => {
 });
 
 createSignals();
-const context = { element, make, map, showLocation, loadData, areaData };
-tools = installTools({
-    ...context,
-    selectedPolicy: () => ({
-        kind: layerSelect.value,
-        name: layerSelect.selectedOptions[0].label,
-        promise: activePolicyLoad,
-    }),
-});
+const context = { element, make, map, showLocation, clearLocation, loadData, areaData };
+tools = installTools(context);
 const sharing = installShare({
     ...context, makeBasemap, tools, signals: signalControls,
     settings: () => ({
