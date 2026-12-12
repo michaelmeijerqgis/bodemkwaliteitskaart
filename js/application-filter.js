@@ -6,8 +6,8 @@ const outsideAssessment = /^\s*(niet toepasbaar|water)/i;
 const classLabel = /^(?:Gebiedsspecifiek )?(Landbouw\/natuur|Wonen|Industrie)(?:\s*\([^)]*\))?$/;
 
 export const applicationOutcomes = {
-    match: { label: 'Kaartklasse passend', color: '#26855f' },
-    conditions: { label: 'Bijzondere voorwaarden controleren', color: '#dc8d26', dashArray: '5 3' },
+    match: { label: 'Toepassing mogelijk', color: '#26855f' },
+    conditions: { label: 'Voorwaarden van toepassing', color: '#dc8d26', dashArray: '5 3' },
     stricter: { label: 'Strengere kwaliteitseis', color: '#b7bdc4' },
     unknown: { label: 'Geen beoordeling op de kaart', color: '#e5e7ec', dashArray: '3 3' },
 };
@@ -20,9 +20,9 @@ export function applicationOutcome(properties, theme, depth, groundClass) {
 
     const mapValues = [zoneForDepth(properties, depth), properties['BKK_T' + depth]];
     if (mapValues.some(text => outsideAssessment.test(text ?? ''))) return 'unknown';
-    // The local note can specify conditions for a zone excluded from the general map.
-    const localRule = theme.earlier && (value.startsWith('Gebiedsspecifiek ') || /\b(?:LMW|LWM)\s*\d+\b/i.test(value));
-    if (!localRule && mapValues.some(text => excluded.test(text ?? ''))) return 'unknown';
+    const mapExcluded = mapValues.some(text => excluded.test(text ?? ''));
+    // The legacy application field contains the note's requirement, also for excluded road verges.
+    if (mapExcluded && !theme.earlier) return 'unknown';
     if (classes.indexOf(groundClass) > classes.indexOf(limit)) return 'stricter';
-    return limit === value ? 'match' : 'conditions';
+    return mapExcluded || limit !== value ? 'conditions' : 'match';
 }
