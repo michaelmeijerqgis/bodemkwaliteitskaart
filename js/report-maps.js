@@ -131,11 +131,9 @@ export function buildReportMaps(make, report) {
         topic('toepassing').append(make('p', 'Kaarten voor zowel toepassing als ontgraving staan onder Ontgraving.', 'area-report-note'));
     }
 
-    const signals = report.maps?.signals;
-    for (const { title, keys } of signalGroups) {
-        const found = signals?.filter(({ key, hits }) => keys.includes(key) && hits?.length);
-        if (!found?.length) continue;
-        topic('signals').append(addMap(title, {
+    function addSignalMap(group, title, found) {
+        if (!found?.length) return;
+        topic(group).append(addMap(title, {
             legend: found.map(({ source, hits }) => ({
                 ...source, label: source.label + ' (' + hits.length + ')',
             })),
@@ -156,6 +154,10 @@ export function buildReportMaps(make, report) {
             },
         }));
     }
+    for (const { title, keys } of signalGroups) {
+        addSignalMap('signals', title, report.maps?.signals?.filter(({ key, hits }) => keys.includes(key) && hits?.length));
+    }
+    addSignalMap('attention', 'Aandachtsgebieden in het werkvak', report.maps?.attention?.filter(({ hits }) => hits?.length));
     const overview = cards.length ? undefined : addMap('Overzicht geselecteerd gebied');
     return { cards, overview };
 }

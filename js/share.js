@@ -1,5 +1,5 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=21';
-import { buildReportMaps, renderReportMap } from './report-maps.js?v=21';
+import { coordinatesOf, validPoint } from './location-tools.js?v=24';
+import { buildReportMaps, renderReportMap } from './report-maps.js?v=24';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -76,7 +76,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
             printDetails.append(make('h3', 'Overgangsrecht locaties BKK'), transition);
         }
         const visible = signals.filter(signal => signal.checkbox.checked).map(signal => signal.source.label);
-        if (visible.length) printDetails.append(make('p', 'Aangevinkte signaallagen · ' + visible.join(', ')));
+        if (visible.length) printDetails.append(make('p', 'Aangevinkte bodemsignalen en aandachtsgebieden · ' + visible.join(', ')));
         const analysis = tools.getPrintSections().filter(Boolean);
         if (analysis.length) {
             if (tools.areaLabel && analysis.includes(element('area-results'))) printDetails.append(make('h3', tools.areaLabel));
@@ -87,7 +87,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
                 printDetails.append(copy);
             }
         } else if (active) {
-            for (const id of ['municipality-info', 'application-details', 'transition-values', 'location-content', 'point-signals', 'location-guidance']) {
+            for (const id of ['municipality-info', 'application-details', 'transition-values', 'location-content', 'point-signals', 'point-attention', 'location-guidance']) {
                 const item = element(id);
                 if (item.hidden || !item.textContent.trim()) continue;
                 const copy = item.cloneNode(true);

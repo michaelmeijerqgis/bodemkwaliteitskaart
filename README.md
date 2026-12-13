@@ -30,6 +30,12 @@ De signaleringslagen staan in `data/`. De kaart toont aangevinkte lagen vanaf zo
 
 De lagen **Verontreinigingscontouren** en **Zorgmaatregelen** komen uit de aangeleverde bodemregistratie. De openbare contourlaag bevat 1.732 vlakken en toont waar beschikbaar compartiment, overschrijdingsgrens als broncode, diepte, registratiedatum en bodemlocatiecode. De laag zorgmaatregelen bevat 580 vlakken met geregistreerde maatregel, nazorgkader, start- en einddatum en bodemlocatiecode. Registraties zonder vlak worden overgeslagen. Raadpleeg voor de actuele maatregelen het besluit of bodemdossier.
 
+## Aandachtsgebieden overige regelgeving
+
+Onder **Bodemsignalen** kunnen Natura 2000, Natuurnetwerk Nederland, natuurverbindingen, waterwin- en grondwaterbeschermingsgebieden, regionale waterkeringen en hun beschermingszones, beschermd landschap en archeologische terreinen worden aangezet. De locatiecheck raadpleegt de kaartdiensten ook als de lagen uitstaan. Bij een treffer toont de viewer de naam of het type gebied en de bron. Het PDF-kaartblad toont overlappende aandachtsgebieden op één kaart. Bij Natura 2000 zonder overlap wordt tot 10 km gezocht naar het dichtstbijzijnde gebied. De benaderde kaartafstand is geen toetsingsgrens.
+
+Natura 2000 komt van PDOK/RVO. De provinciale lagen worden via de kaartdienst van Noord-Holland opgehaald. De voor waterkeringen opgenomen provinciale lagen dekken regionale keringen en hun beschermingszones. De viewer verwijst daarnaast naar de Waterschapsverordening HHNK. Archeologische terreinen komen uit de AMK 2014 van de Rijksdienst voor het Cultureel Erfgoed en zijn een historisch signaal. De gemeentelijke archeologieregels zijn te raadplegen via Regels op de kaart. Een ontbrekende bron geeft een aparte melding.
+
 ## Kaarttools
 
 - **Perceel- en locatiecheck** gebruikt de Kadastrale Kaart van Kadaster / PDOK bij een perceelkeuze. Een ingetekend werkvak kan maximaal 120 hoekpunten bevatten. Beide vormen van selectie hebben een maximale oppervlakte van 25 km². De viewer vat Toepassing, Ontgraving en Bodemfunctieklasse samen, inclusief de beschikbare bodemsignalen. De samenvatting gebruikt per gemeente de kaarten die bij de geregistreerde beleidsfase horen en rapporteert afgeronde oppervlakten. Het sluiten van het werkvakvenster wist het geselecteerde vlak en de bijbehorende markeringen. De geometrie wordt verwerkt met polygon-clipping, meegeleverd inclusief licentie in `js/vendor/`.

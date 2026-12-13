@@ -5,8 +5,9 @@ import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
-import { installTools } from './location-tools.js?v=21';
-import { installShare } from './share.js?v=21';
+import { attentionSources, loadAttention } from './attention.js?v=24';
+import { installTools } from './location-tools.js?v=24';
+import { installShare } from './share.js?v=24';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -380,8 +381,36 @@ function signalStyle(source) {
     };
 }
 
+async function renderAttentionOverlay(state) {
+    const request = Symbol();
+    state.request = request;
+    if (map.getZoom() < 12) {
+        state.drawn.clearLayers();
+        state.message.textContent = 'Zoom in voor deze kaartlaag.';
+        return;
+    }
+    const bounds = viewport();
+    state.message.textContent = 'Kaartlaag laden…';
+    try {
+        const data = await loadAttention(state.source, bounds);
+        if (state.request !== request) return;
+        state.drawn.clearLayers();
+        state.drawn.addData(data.index.visible(bounds));
+        state.message.textContent = '';
+    } catch (error) {
+        if (state.request !== request) return;
+        state.drawn.clearLayers();
+        state.message.textContent = 'Bronlaag niet beschikbaar. Vink de laag opnieuw aan om te proberen.';
+        console.error(error);
+    }
+}
+
 function renderSignal(state) {
     if (!state.drawn) return;
+    if (state.source.attention) {
+        renderAttentionOverlay(state);
+        return;
+    }
     state.drawn.clearLayers();
     if (map.getZoom() < 12) {
         state.message.textContent = 'Zoom in voor deze kaartlaag.';
@@ -402,7 +431,7 @@ async function changeSignal(state) {
     if (!state.checkbox.checked) return;
     state.message.textContent = 'Kaartlaag laden…';
     try {
-        const data = await loadData(state.key, [state.source.file]);
+        const data = state.source.attention ? undefined : await loadData(state.key, [state.source.file]);
         if (request !== state.request) return;
         state.data = data;
         state.drawn = L.geoJSON(null, {
@@ -424,8 +453,8 @@ async function changeSignal(state) {
 }
 
 function createSignals() {
-    const container = element('signal-options');
-    signalControls = Object.entries(signalSources).map(([key, source]) => {
+    signalControls = Object.entries({ ...signalSources, ...attentionSources }).map(([key, source]) => {
+        const container = element(source.attention ? 'attention-options' : 'signal-options');
         const checkbox = make('input');
         checkbox.type = 'checkbox';
         checkbox.setAttribute('aria-describedby', `status-${key}`);

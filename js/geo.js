@@ -35,7 +35,7 @@ export function insideRing([x, y], ring) {
     return inside;
 }
 
-function distanceToLine([lon, lat], line, latScale, lonScale) {
+export function distanceToLine([lon, lat], line, latScale, lonScale) {
     let smallest = Infinity;
     let [x1, y1] = line[0];
     x1 = (x1 - lon) * lonScale;

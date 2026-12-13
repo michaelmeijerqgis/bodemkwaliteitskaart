@@ -11,7 +11,7 @@
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=23"></script>
+    <script type="module" src="js/viewer.js?v=24"></script>
 </head>
 <body>
     <header class="app-header">
@@ -128,6 +128,11 @@
                 <div id="signal-options"></div>
                 <p class="help">Klik op een locatie of controleer een werkvak om de geregistreerde signalen en maatregelen te bekijken.</p>
             </section>
+
+            <section id="attention-controls" class="settings" aria-labelledby="attention-title">
+                <h2 id="attention-title">Aandachtsgebieden overige regelgeving</h2>
+                <div id="attention-options"></div>
+            </section>
         </aside>
 
         <section class="map-workspace" aria-label="Kaart en locatie-informatie">
@@ -217,6 +222,7 @@
                     <p>Klik op de kaart of zoek een locatie.</p>
                 </div>
                 <div id="point-signals"></div>
+                <div id="point-attention"></div>
                 <p id="location-guidance" class="policy-warning" hidden>Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.</p>
             </aside>
         </section>

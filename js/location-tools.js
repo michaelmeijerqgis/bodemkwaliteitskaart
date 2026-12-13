@@ -2,6 +2,7 @@ import { areaCoverage, areaSignals, containsPoint, geometryBounds, isPolygon, po
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
 import { signalSources } from './references.js?v=11';
+import { attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds, rulesOnMap } from './attention.js?v=24';
 import { installTransfer } from './transfer.js?v=13';
 
 const maxArea = 25000000;
@@ -51,6 +52,7 @@ export function installTools(context) {
     const printButton = element('area-print');
     const recordDetails = new WeakMap();
     const pointResult = element('point-signals');
+    const pointAttention = element('point-attention');
     const transferTool = element('transfer-tool');
     const clip = globalThis.polygonClipping;
     let tool;
@@ -278,13 +280,83 @@ export function installTools(context) {
         return results;
     }
 
+    function externalLink(label, url) {
+        const link = make('a', label);
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        return link;
+    }
+
+    async function checkAttention(container, geometry, point, current) {
+        container.replaceChildren(make('h3', attentionTitle), make('p', 'Kaartbronnen laden…'));
+        const bounds = geometry ? geometryBounds(geometry) : [...point, ...point];
+        const results = await Promise.all(Object.entries(attentionSources).map(async ([key, source]) => {
+            try {
+                const data = await loadAttention(source, bounds);
+                if (!current()) return undefined;
+                const hits = geometry ? areaSignals(data, geometry, clip) : data.index.at(point);
+                let nearest;
+                let distanceUnavailable = false;
+                if (key === 'natura2000' && !hits.length) {
+                    try {
+                        const nearby = await loadAttention(source, naturaBounds(bounds));
+                        if (!current()) return undefined;
+                        nearest = nearestNatura(nearby, bounds, geometry, point);
+                    } catch (error) {
+                        distanceUnavailable = true;
+                        console.error(error);
+                    }
+                }
+                return { key, source, hits, nearest, distanceUnavailable };
+            } catch (error) {
+                if (!current()) return undefined;
+                console.error(error);
+                return { key, source };
+            }
+        }));
+        if (!current()) return;
+        const list = make('ul', '', 'signal-summary');
+        for (const { key, source, hits, nearest, distanceUnavailable } of results) {
+            const row = make('li');
+            row.append(make('strong', source.label));
+            let detail = !hits ? 'Bronlaag kon niet worden geladen.'
+                : geometry ? 'Geen overlap gevonden in deze bronlaag.' : 'Geen gebied gevonden op dit punt.';
+            if (hits?.length) {
+                const names = [...new Set(hits.map(({ properties }) =>
+                    [properties.subtype, properties.name].filter(Boolean).join(' · ')).filter(Boolean))];
+                detail = geometry ? 'Overlap met het werkvak' : 'Op deze locatie';
+                if (names.length) detail += ' · ' + names.join(', ');
+            } else if (nearest) {
+                detail += ' Dichtstbijzijnde gebied' + (nearest.name ? ' · ' + nearest.name : '') +
+                    ' · circa ' + (nearest.distance < 1000 ? Math.round(nearest.distance) + ' m'
+                        : formatDepth.format(Math.round(nearest.distance / 100) / 10) + ' km') + '.';
+            } else if (key === 'natura2000' && hits) {
+                detail += distanceUnavailable ? ' Afstand kon niet worden bepaald.' : ' Geen gebied gevonden binnen 10 km.';
+            }
+            row.append(make('p', detail));
+            if (hits?.length || nearest || key === 'waterkering' || key === 'archeologie') row.append(make('p', source.note, 'help'));
+            const links = make('p');
+            links.append(externalLink(source.sourceLabel, source.url));
+            if (source.reference) links.append(' · ', externalLink(source.reference.label, source.reference.url));
+            row.append(links);
+            list.append(row);
+        }
+        container.replaceChildren(make('h3', attentionTitle), list, externalLink('Regels op de kaart', rulesOnMap));
+        return results;
+    }
+
     function pointSignals(latlng) {
         const run = ++pointRun;
         pointResult.replaceChildren();
+        pointAttention.replaceChildren();
         if (!latlng) return;
         const list = signalHeading(pointResult);
         list.append(make('li', 'Bronlagen laden…'));
-        checkSignals(list, undefined, coordinatesOf(latlng), () => run === pointRun);
+        const point = coordinatesOf(latlng);
+        const current = () => run === pointRun;
+        checkSignals(list, undefined, point, current);
+        checkAttention(pointAttention, undefined, point, current);
     }
 
     async function renderAreaPolicy(section, kind, geometry, current) {
@@ -384,9 +456,13 @@ export function installTools(context) {
             list.replaceChildren(make('li', 'De bodemsignalen konden niet worden weergegeven.'));
         });
 
-        const [policies, signals] = await Promise.all([Promise.all(summaries), signalsReady]);
+        const attention = make('section');
+        attention.dataset.reportTopic = 'attention';
+        areaResult.append(attention);
+        const attentionReady = checkAttention(attention, geometry, undefined, current);
+        const [policies, signals, attentionResults] = await Promise.all([Promise.all(summaries), signalsReady, attentionReady]);
         if (!current()) return;
-        areaReportMaps = { policies, signals };
+        areaReportMaps = { policies, signals, attention: attentionResults };
         printButton.disabled = false;
     }
 
