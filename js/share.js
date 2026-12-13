@@ -1,4 +1,4 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=25';
+import { coordinatesOf, validPoint } from './location-tools.js?v=26';
 import { buildReportMaps, renderReportMap } from './report-maps.js?v=24';
 
 const hashKey = 'kaart=';
@@ -92,6 +92,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
                 if (item.hidden || !item.textContent.trim()) continue;
                 const copy = item.cloneNode(true);
                 copy.removeAttribute('id');
+                for (const button of copy.querySelectorAll('button')) button.remove();
                 printDetails.append(copy);
             }
         }

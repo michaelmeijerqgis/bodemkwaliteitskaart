@@ -224,6 +224,21 @@ export function installTools(context) {
         return details;
     }
 
+    function showLayerButton(key, label, minZoom) {
+        const button = make('button', label, 'small-action');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+            const checkbox = document.querySelector('[aria-describedby="status-' + key + '"]');
+            if (!checkbox) return;
+            if (minZoom && map.getZoom() < minZoom) map.setZoom(minZoom);
+            if (!checkbox.checked) {
+                checkbox.checked = true;
+                checkbox.dispatchEvent(new Event('change'));
+            }
+        });
+        return button;
+    }
+
     async function checkSignals(list, geometry, point, runIsCurrent) {
         const results = await Promise.all(Object.entries(signalSources).map(async ([key, source]) => {
             try {
@@ -251,16 +266,7 @@ export function installTools(context) {
                 detail += signalYears(hits);
                 if (geometry) {
                     for (const feature of hits) highlights.push({ feature, color: source.color });
-                    const toggle = make('button', 'Toon laag', 'small-action');
-                    toggle.type = 'button';
-                    toggle.addEventListener('click', () => {
-                        const box = document.querySelector('[aria-describedby="status-' + key + '"]');
-                        if (box && !box.checked) {
-                            box.checked = true;
-                            box.dispatchEvent(new Event('change'));
-                        }
-                    });
-                    row.append(toggle);
+                    row.append(showLayerButton(key, 'Toon laag'));
                 }
             }
             row.append(make('p', detail));
@@ -319,23 +325,24 @@ export function installTools(context) {
         const list = make('ul', '', 'signal-summary');
         for (const { key, source, hits, nearest, distanceUnavailable } of results) {
             const row = make('li');
-            row.append(make('strong', source.label));
+            row.append(make('strong', source.label), showLayerButton(key, 'Toon kaartlaag', 12));
             let detail = !hits ? 'Bronlaag kon niet worden geladen.'
-                : geometry ? 'Geen overlap gevonden in deze bronlaag.' : 'Geen gebied gevonden op dit punt.';
+                : geometry ? 'Geen overlap' : 'Geen gebied gevonden op dit punt.';
             if (hits?.length) {
                 const names = [...new Set(hits.map(({ properties }) =>
                     [properties.subtype, properties.name].filter(Boolean).join(' · ')).filter(Boolean))];
                 detail = geometry ? 'Overlap met het werkvak' : 'Op deze locatie';
                 if (names.length) detail += ' · ' + names.join(', ');
             } else if (nearest) {
-                detail += ' Dichtstbijzijnde gebied' + (nearest.name ? ' · ' + nearest.name : '') +
+                detail += (geometry ? '. ' : ' ') + 'Dichtstbijzijnde gebied' + (nearest.name ? ' · ' + nearest.name : '') +
                     ' · circa ' + (nearest.distance < 1000 ? Math.round(nearest.distance) + ' m'
                         : formatDepth.format(Math.round(nearest.distance / 100) / 10) + ' km') + '.';
             } else if (key === 'natura2000' && hits) {
-                detail += distanceUnavailable ? ' Afstand kon niet worden bepaald.' : ' Geen gebied gevonden binnen 10 km.';
+                detail += (geometry ? '. ' : ' ') + (distanceUnavailable
+                    ? 'Afstand kon niet worden bepaald.' : 'Geen gebied gevonden binnen 10 km.');
             }
             row.append(make('p', detail));
-            if (hits?.length || nearest || key === 'waterkering') row.append(make('p', source.note, 'help'));
+            if (hits?.length || nearest) row.append(make('p', source.note, 'help'));
             const links = make('p');
             links.append(externalLink(source.sourceLabel, source.url));
             if (source.reference) links.append(' · ', externalLink(source.reference.label, source.reference.url));
