@@ -2,7 +2,7 @@ import { FeatureIndex } from './geo.js?v=9';
 import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=13';
 import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
-import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=18';
+import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { installTools } from './location-tools.js?v=21';
@@ -673,7 +673,7 @@ origin.addEventListener('change', () => {
 });
 
 
-function renderSelectedLayer(point) {
+function renderSelectedLayer(point, application, groundClass) {
     const section = make('section', '', 'selected-layer');
     section.setAttribute('aria-labelledby', 'selected-layer-heading');
     const title = make('h3', 'Geselecteerde kaartlaag', 'selected-layer-heading');
@@ -682,12 +682,16 @@ function renderSelectedLayer(point) {
     const name = layerSelect.selectedOptions[0].label;
     body.append(make('p', name, 'selected-layer-name'));
     section.append(title, body);
-    if (!policyData) {
+    if (!policyData && !application) {
         body.append(make('p', 'De geselecteerde beleidskaart is nog niet beschikbaar.'));
         return section;
     }
 
-    const { theme, matches } = policyData.at(point, activeLocation.status.state);
+    const { theme, matches } = application ?? policyData.at(point, activeLocation.status.state);
+    if (!matches) {
+        body.append(make('p', applicationLoadMessage(activeLocation)));
+        return section;
+    }
     const depth = depthSelect.value;
     const field = fieldForDepth(theme, depth);
     if (!field) {
@@ -701,11 +705,14 @@ function renderSelectedLayer(point) {
         addField(list, 'Bodemzone', zoneForDepth(properties, depth));
         if (theme.depthField || theme.depthFields) {
             addField(list, 'Bodemlaag', theme.earlier ? earlierDepthLabel(depth, properties) : depths[depth]);
-            addField(list, theme.detail ?? 'Ontgravingsklasse', properties[field]);
+            const detail = application && !theme.earlier && activeLocation.applicationSource === 'toepassing-generiek'
+                ? 'Toepassingseis (landelijk uitgangspunt)' : theme.detail ?? 'Ontgravingsklasse';
+            addField(list, detail, properties[field]);
             addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
         }
         addField(list, 'Bodemfunctieklasse', properties.bfk ?? properties.BFK);
         if (list.childElementCount) body.append(list);
+        if (application && !groundClass) appendApplicationGuidance(body, properties, theme, depth);
         if (theme.source === 'zones') {
             const note = excavationNotes[properties.ZONE_BG?.split('.')[0]];
             if (note) body.append(make('p', note, 'warning'));
@@ -714,22 +721,50 @@ function renderSelectedLayer(point) {
     return section;
 }
 
-function renderApplicationMatch(container, point, state) {
-    if (!policyData) return;
-    const groundClass = chosenApplicationClass();
-    const groundClasses = groundClass ? [groundClass] : ['Wonen', 'Industrie'];
+function applicationLoadMessage(state) {
+    return state.applicationError ? 'Toepassingseis kon niet worden geladen.'
+        : 'Toepassingseis voor de gekozen herkomst laden…';
+}
+
+function appendApplicationGuidance(body, properties, theme, depth, groundClass) {
+    const guidance = applicationGuidance(properties, theme, depth, origin.value);
+    const outcomes = (groundClass ? [groundClass] : ['Wonen', 'Industrie']).map(quality => {
+        const outcome = applicationOutcome(properties, theme, depth, quality);
+        const prefix = groundClass ? '' : quality + ' · ';
+        body.append(make('p', prefix + applicationOutcomes[outcome].label, 'selected-layer-name'));
+        if (groundClass && outcome === 'stricter') {
+            const reference = guidance.source.label.startsWith('Nota bodembeheer')
+                ? 'de ' + guidance.source.label.replace('Nota bodembeheer', 'nota bodembeheer') : 'de geldende nota bodembeheer';
+            const basis = theme.earlier ? 'de toepassingseis in ' + reference : 'de getoonde toepassingseis';
+            body.append(make('p', 'Grond van klasse ' + groundClass + ' mag hier niet worden toegepast volgens ' + basis + '.', 'warning'));
+        }
+        return outcome;
+    });
+
+    if (guidance.description) body.append(make('p', guidance.description));
+    else if (outcomes.includes('conditions')) body.append(make('p', 'Controleer in de nota welke voorwaarde voor dit kaartvlak geldt, bijvoorbeeld over herkomst, gebruik of onderzoek.'));
+    else if (outcomes.every(outcome => outcome === 'unknown')) body.append(make('p', 'Bepaal de toepassingseis voor de locatie aan de hand van de toepasselijke regels en bodemgegevens.'));
+
+    const link = make('a', guidance.source.label);
+    link.href = guidance.source.url;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const source = make('p');
+    source.append(link);
+    body.append(source);
+    if (outcomes.includes('match') || outcomes.includes('conditions')) {
+        body.append(make('p', 'Controleer herkomst, gebruik en aanvullende eisen zoals PFAS. Toon de kwaliteit van de partij aan met een passend bewijsmiddel.', 'help'));
+    }
+}
+
+function renderApplicationMatch(container, { theme, matches }, state, groundClass) {
     const section = make('section', '', 'selected-layer');
-    const heading = groundClass ? 'Grond van klasse ' + groundClass : 'Toepassen van grond · Wonen en Industrie';
-    section.append(make('h3', heading, 'selected-layer-heading'));
+    section.append(make('h3', 'Grond van klasse ' + groundClass, 'selected-layer-heading'));
     const body = make('div', '', 'selected-layer-body');
     section.append(body);
     container.append(section);
-
-    const { theme, matches } = state.status.state === 'plan'
-        ? { theme: themes['toepassing-maatwerk'], matches: state.application }
-        : policyData.at(point, state.status.state);
     if (!matches) {
-        body.append(make('p', state.applicationError ? 'Toepassingseis kon niet worden geladen.' : 'Toepassingseis voor de gekozen herkomst laden…'));
+        body.append(make('p', applicationLoadMessage(state)));
         return;
     }
 
@@ -741,33 +776,13 @@ function renderApplicationMatch(container, point, state) {
     }
 
     if (matches.length > 1) body.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken. Controleer welk vlak bij de bestemming hoort.'));
-    let showGeneralChecks = false;
     for (const { properties } of matches) {
         const label = theme.earlier ? earlierDepthLabel(depth, properties) : depths[depth];
         if (matches.length > 1) body.append(make('h4', zoneForDepth(properties, depth) || 'Kaartvlak'));
         body.append(make('p', 'Bodemlaag · ' + label));
         body.append(make('p', 'Toepassingseis volgens kaart · ' + (properties[field] || 'Onbekend')));
-        const outcomes = groundClasses.map(quality => applicationOutcome(properties, theme, depth, quality));
-        for (const [index, outcome] of outcomes.entries()) {
-            const prefix = groundClass ? '' : groundClasses[index] + ' · ';
-            body.append(make('p', prefix + applicationOutcomes[outcome].label, 'selected-layer-name'));
-        }
-
-        const guidance = applicationGuidance(properties, theme, depth, origin.value);
-        if (guidance.description) body.append(make('p', guidance.description));
-        else if (outcomes.includes('conditions')) body.append(make('p', 'Controleer in de nota welke voorwaarde voor dit kaartvlak geldt, bijvoorbeeld over herkomst, gebruik of onderzoek.'));
-        else if (outcomes.every(outcome => outcome === 'unknown')) body.append(make('p', 'Bepaal de toepassingseis voor de locatie aan de hand van de toepasselijke regels en bodemgegevens.'));
-
-        const link = make('a', guidance.source.label);
-        link.href = guidance.source.url;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        const source = make('p');
-        source.append(link);
-        body.append(source);
-        showGeneralChecks ||= outcomes.includes('match') || outcomes.includes('conditions') || Boolean(guidance.description);
+        appendApplicationGuidance(body, properties, theme, depth, groundClass);
     }
-    if (showGeneralChecks) body.append(make('p', 'Controleer herkomst, gebruik en aanvullende eisen zoals PFAS. Toon de kwaliteit van de partij aan met een passend bewijsmiddel.', 'help'));
 }
 
 function renderLocation() {
@@ -784,12 +799,19 @@ function renderLocation() {
     const coordinates = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
     element('location-label').textContent = name ?? coordinates;
     panel.replaceChildren();
-    const showSelectedLayer = activeLocation.municipality && activeLocation.status.state !== 'plan';
-    if (showSelectedLayer) panel.append(renderSelectedLayer(point));
-    if (layerSelect.value === 'toepassing' && activeLocation.municipality) {
-        renderApplicationMatch(applications, point, activeLocation);
+    if (!activeLocation.municipality) return;
+    const plan = activeLocation.status.state === 'plan';
+    if (layerSelect.value !== 'toepassing') {
+        if (!plan) panel.append(renderSelectedLayer(point));
+        return;
     }
 
+    const application = plan
+        ? { theme: themes['toepassing-maatwerk'], matches: activeLocation.application }
+        : policyData?.at(point, activeLocation.status.state);
+    const groundClass = chosenApplicationClass();
+    if (groundClass && application) renderApplicationMatch(applications, application, activeLocation, groundClass);
+    if (!plan || !groundClass) panel.append(renderSelectedLayer(point, application, groundClass));
 }
 
 function showLocation(latlng, name) {

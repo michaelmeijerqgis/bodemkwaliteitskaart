@@ -23,6 +23,13 @@ export function applicationOutcome(properties, theme, depth, groundClass) {
     const mapExcluded = mapValues.some(text => excluded.test(text ?? ''));
     // The legacy application field contains the note's requirement, also for excluded road verges.
     if (mapExcluded && !theme.earlier) return 'unknown';
-    if (classes.indexOf(groundClass) > classes.indexOf(limit)) return 'stricter';
+    if (classes.indexOf(groundClass) > classes.indexOf(limit)) {
+        const region = properties.Beheergeb?.trim().toLowerCase();
+        if (theme.earlier && groundClass === 'Industrie' && (
+            (region === 'regio westfriesland' && /^Wonen \(en LMW4\b/i.test(value)) ||
+            (region === 'regio kop van noord-holland' && /^Wonen \(en LMW5\b/i.test(value))
+        )) return 'conditions';
+        return 'stricter';
+    }
     return mapExcluded || limit !== value ? 'conditions' : 'match';
 }
