@@ -2,8 +2,8 @@ import { earlierClass } from './policy.js?v=13';
 
 const boundary = '#722580';
 const policyLabels = {
-    ontgraving: 'Verwachte ontgravingsklasse',
     toepassing: 'Toepassingsklasse',
+    ontgraving: 'Verwachte ontgravingsklasse',
     functie: 'Bodemfunctieklasse',
 };
 const signalGroups = [
@@ -21,17 +21,66 @@ function legendItem(make, { label, color, type, dashArray }) {
     return item;
 }
 
-export function buildReportMaps(make, report) {
-    const sections = [];
-    const cards = [];
+function classRegions(values) {
+    const regions = new Map();
+    for (const { feature, labels, theme } of values) {
+        const rule = labels[2].trim();
+        const label = theme.earlier ? earlierClass(rule) : rule;
+        const color = theme.colors[label] ?? '#fff';
+        const key = JSON.stringify([rule, label, color]);
+        if (!regions.has(key)) regions.set(key, { label, color, type: 'area', parts: [] });
+        regions.get(key).parts.push(feature.geometry.coordinates);
+    }
+    return regions;
+}
 
-    function addMap(title, { details, note, legend = [], draw } = {}) {
+function sameClassMap(a, b, clip) {
+    if (a.incomplete !== b.incomplete || a.regions.size !== b.regions.size) return false;
+    // Zones may subdivide the same classification. Compare the union of each class and rule.
+    const combined = item => item.coverage ??= item.parts.length === 1 ? item.parts[0] : clip.union(...item.parts);
+    for (const [key, region] of a.regions) {
+        const other = b.regions.get(key);
+        if (!other) return false;
+        try {
+            if (clip.xor(combined(region), combined(other)).length) return false;
+        } catch (error) {
+            console.warn('Kaartvlakken konden niet worden vergeleken.', error);
+            return false;
+        }
+    }
+    return true;
+}
+
+function groupPolicies(policies) {
+    const clip = globalThis.polygonClipping;
+    const groups = [];
+    for (const { kind, layers } of policies) {
+        for (const { depthLabels, values, incomplete } of layers) {
+            const layer = { regions: classRegions(values), incomplete };
+            let group = groups.find(candidate => candidate.topics.has('functie') === (kind === 'functie')
+                && sameClassMap(candidate, layer, clip));
+            if (!group) {
+                group = { ...layer, topics: new Map() };
+                groups.push(group);
+            }
+            if (!group.topics.has(kind)) group.topics.set(kind, new Set());
+            for (const depth of depthLabels) group.topics.get(kind).add(depth);
+        }
+    }
+    return groups;
+}
+
+export function buildReportMaps(make, report) {
+    const cards = [];
+    const results = report.results;
+
+    function addMap(title, { details = [], note, legend = [], draw } = {}) {
         const section = make('section', '', 'area-report-map-section');
         const frame = make('div', '', 'area-report-map');
         frame.setAttribute('role', 'img');
-        frame.setAttribute('aria-label', details ? title + ' · ' + details : title);
-        section.append(make('h3', title));
-        if (details) section.append(make('p', details, 'area-report-depth'));
+        frame.setAttribute('aria-label', [title, ...details].join(' · '));
+        section.append(make(draw ? 'h4' : 'h3', title));
+        for (const detail of details) section.append(make('p', detail, 'area-report-depth'));
         section.append(frame);
         const key = make('ul', '', 'area-report-legend');
         key.setAttribute('aria-label', 'Legenda');
@@ -39,48 +88,54 @@ export function buildReportMaps(make, report) {
             ...legend.map(item => legendItem(make, item)));
         section.append(key);
         if (note) section.append(make('p', note, 'area-report-note'));
-        sections.push(section);
-        cards.push({ frame, section, draw });
+        cards.push({ frame, draw });
+        return section;
     }
 
-    addMap('Overzicht geselecteerd gebied');
-    const policySources = report.maps?.policies ?? [];
-    for (const [kind, title] of Object.entries(policyLabels)) {
-        const policy = policySources.find(source => source.kind === kind);
-        if (!policy) continue;
-        if (!policy.layers.length) {
-            sections.push(make('p', title + (policy.unavailable
-                ? ' · kaartbron niet beschikbaar.' : ' · geen kaartvlakken binnen de selectie.'), 'area-report-note'));
-        }
-        for (const { depthLabels, values, incomplete } of policy.layers) {
-            const features = new Map();
-            for (const { feature, labels, theme } of values) {
-                const label = theme.earlier ? earlierClass(labels[2]) : labels[2];
-                const color = theme.colors[label] ?? '#fff';
-                const key = JSON.stringify([label, color]);
-                if (!features.has(key)) features.set(key, { label, color, type: 'area', shapes: [] });
-                features.get(key).shapes.push(feature);
-            }
-            const classes = [...features.values()].sort((a, b) => a.label.localeCompare(b.label, 'nl'));
-            addMap(title, {
-                details: kind === 'functie' ? undefined : depthLabels.join(' / '),
-                note: incomplete ? 'Binnen de paarse grens ontbreekt voor een deel de klasse voor deze bodemlaag.' : undefined,
-                legend: classes,
-                draw(map) {
-                    for (const { shapes, color } of classes) L.geoJSON(shapes, {
-                        interactive: false,
-                        style: { color: '#394642', weight: 1, fillColor: color, fillOpacity: 0.78 },
-                    }).addTo(map);
-                },
-            });
-        }
+    const policies = report.maps?.policies ?? [];
+    const topic = kind => results.querySelector('[data-report-topic="' + kind + '"]');
+    for (const { kind, layers, unavailable } of policies) {
+        if (layers.length) continue;
+        topic(kind).append(make('p', unavailable
+            ? 'Kaartbron niet beschikbaar.' : 'Geen kaartvlakken binnen de selectie.', 'area-report-note'));
+    }
+
+    const groups = groupPolicies(policies);
+    for (const { topics, regions, incomplete } of groups) {
+        const shared = topics.size > 1;
+        const kind = shared ? 'ontgraving' : topics.keys().next().value;
+        const title = shared ? 'Verwachte ontgravingsklasse en toepassingsklasse' : policyLabels[kind];
+        const details = kind === 'functie' ? [] : [...topics].map(([key, depths]) => {
+            const labels = [...depths].join(' / ');
+            return shared ? (key === 'ontgraving' ? 'Ontgraving' : 'Toepassing') + ' · ' + labels : labels;
+        });
+        const classes = [...regions.values()];
+        const legend = [...new Map(classes.map(item => [JSON.stringify([item.label, item.color]), item])).values()]
+            .sort((a, b) => a.label.localeCompare(b.label, 'nl'));
+        topic(kind).append(addMap(title, {
+            details,
+            note: incomplete ? 'Binnen de paarse grens ontbreekt voor een deel de klasse voor de genoemde bodemlaag of bodemlagen.' : undefined,
+            legend,
+            draw(map) {
+                for (const { parts, coverage, color } of classes) L.geoJSON({
+                    type: 'MultiPolygon', coordinates: coverage ?? parts.flat(),
+                }, {
+                    interactive: false,
+                    style: { color: '#394642', weight: 1, fillColor: color, fillOpacity: 0.78 },
+                }).addTo(map);
+            },
+        }));
+    }
+
+    if (groups.some(group => group.topics.size > 1)) {
+        topic('toepassing').append(make('p', 'Kaarten voor zowel toepassing als ontgraving staan onder Ontgraving.', 'area-report-note'));
     }
 
     const signals = report.maps?.signals;
     for (const { title, keys } of signalGroups) {
         const found = signals?.filter(({ key, hits }) => keys.includes(key) && hits?.length);
         if (!found?.length) continue;
-        addMap(title, {
+        topic('signals').append(addMap(title, {
             legend: found.map(({ source, hits }) => ({
                 ...source, label: source.label + ' (' + hits.length + ')',
             })),
@@ -99,9 +154,10 @@ export function buildReportMaps(make, report) {
                     }).addTo(map);
                 }
             },
-        });
+        }));
     }
-    return { sections, cards };
+    const overview = cards.length ? undefined : addMap('Overzicht geselecteerd gebied');
+    return { cards, overview };
 }
 
 export async function renderReportMap(map, card, report, backdrop) {

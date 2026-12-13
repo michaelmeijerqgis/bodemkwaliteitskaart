@@ -5,8 +5,8 @@ import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=18';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
-import { installTools } from './location-tools.js?v=20';
-import { installShare } from './share.js?v=20';
+import { installTools } from './location-tools.js?v=21';
+import { installShare } from './share.js?v=21';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {

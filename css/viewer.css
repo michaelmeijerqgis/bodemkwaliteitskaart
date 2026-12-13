@@ -216,8 +216,13 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
 
 #area-print-sheet { position: absolute; left: -10000px; top: 0; width: 680px; }
 .area-report-map-section { break-inside: avoid; margin: 0 0 4mm; print-color-adjust: exact; }
-.area-report-map-section h3 { margin: 0 0 2mm; }
+.area-report-map-section :is(h3, h4) { margin: 0 0 2mm; font-size: 1em; }
 .area-report-depth { margin: -1mm 0 2mm; color: var(--muted); }
+.area-report-map-section .area-report-depth + .area-report-depth { margin-top: -1.5mm; }
+.area-report-results > div > section > h3 { margin-bottom: 2mm; }
+.area-report-results .policy-table + .help { margin: 1.5mm 0 3mm; }
+.area-report-results .signal-summary > li { padding: 1.5mm 0; }
+.area-report-results .signal-summary > li > p { margin: 0.5mm 0 0; }
 .area-report-map { width: 680px; height: 245px; border: 1px solid var(--line); background: #e5ebe8; }
 .area-report-legend { display: flex; flex-wrap: wrap; gap: 1mm 4mm; margin: 2mm 0 0; padding: 0; list-style: none; font-size: 9pt; }
 .area-report-legend li { display: flex; align-items: center; gap: 1.5mm; }

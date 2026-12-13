@@ -367,12 +367,14 @@ export function installTools(context) {
             ['functie', 'Bodemfunctieklasse'],
         ].map(([kind, name]) => {
             const section = make('section');
+            section.dataset.reportTopic = kind;
             section.append(make('h3', name));
             areaResult.append(section);
             return renderAreaPolicy(section, kind, geometry, current);
         });
 
         const signalPanel = make('section');
+        signalPanel.dataset.reportTopic = 'signals';
         areaResult.append(signalPanel);
         const list = signalHeading(signalPanel);
         list.append(make('li', 'Bronlagen laden…'));

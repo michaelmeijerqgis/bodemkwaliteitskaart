@@ -1,5 +1,5 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=20';
-import { buildReportMaps, renderReportMap } from './report-maps.js?v=20';
+import { coordinatesOf, validPoint } from './location-tools.js?v=21';
+import { buildReportMaps, renderReportMap } from './report-maps.js?v=21';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -112,15 +112,16 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         if (!report) return;
 
         try {
-            const { sections, cards } = buildReportMaps(make, report);
+            const { cards, overview } = buildReportMaps(make, report);
             const results = make('section', '', 'area-report-results');
             results.append(make('h2', 'Resultaten per kaartlaag'), report.results);
             areaSheet.replaceChildren(
                 make('h2', 'Perceel- en locatiecheck'),
                 make('p', report.title + ' · ' + report.surface),
                 make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
-                ...sections, results,
+                results,
             );
+            if (overview) areaSheet.append(overview);
             areaSheet.hidden = false;
             areaPrintStatus.textContent = 'Kaartblad voorbereiden…';
 
