@@ -1,4 +1,4 @@
-import { areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=9';
+import { areaCoverage, areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=20';
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
 import { signalSources } from './references.js?v=11';
@@ -56,6 +56,7 @@ export function installTools(context) {
     let tool;
     let pickMode;
     let area;
+    let areaReportMaps;
     let vertices = [];
     let areaLayer;
     let hitLayer;
@@ -153,6 +154,7 @@ export function installTools(context) {
     function clearArea() {
         if (area?.id) map.attributionControl.removeAttribution(parcelAttribution);
         area = undefined;
+        areaReportMaps = undefined;
         areaRun++;
         areaLayer?.remove();
         hitLayer?.remove();
@@ -273,6 +275,7 @@ export function installTools(context) {
                 color: '#fff', weight: 2, fillColor: color, fillOpacity: 1,
             }),
         }))).addTo(map);
+        return results;
     }
 
     function pointSignals(latlng) {
@@ -294,16 +297,30 @@ export function installTools(context) {
             const earlier = themes[policyThemes[kind].earlier];
             const entries = earlier.field ? [['', 'Alle dieptes']] : Object.entries(depths)
                 .filter(([depth]) => depth !== 'TL' || data.themeKeys.length > 1);
+            const coverage = areaCoverage(data, geometry, clip);
             const rows = [];
+            const layers = [];
             let overlap = false;
             for (const [depth, title] of entries) {
-                const result = summarizeArea(data, geometry, properties => {
+                const values = coverage.map(feature => {
+                    const { properties } = feature;
                     const theme = themes[properties.policyTheme];
                     const field = fieldForDepth(theme, depth);
                     const layerLabel = theme.earlier && field ? earlierDepthLabel(depth, properties) : title;
-                    return [layerLabel, String(zoneForDepth(properties, depth) ?? '—'),
+                    const labels = [layerLabel, String(zoneForDepth(properties, depth) ?? '—'),
                         field ? String(properties[field] || 'Onbekend') : 'Geen afzonderlijke tussenlaag'];
-                }, clip);
+                    return { feature, labels, theme, field };
+                });
+                const result = summarizeArea(values, geometry, clip);
+                const mapped = values.filter(item => item.field);
+                if (mapped.length) {
+                    const depthLabels = [...new Set(mapped.map(item => item.labels[0]))];
+                    layers.push({
+                        depthLabels,
+                        values: mapped,
+                        incomplete: result.uncovered > 0.1 || mapped.length < values.length,
+                    });
+                }
                 rows.push(...result.rows.map(row => [...row.labels, squareMetres(row.area)]));
                 if (result.uncovered > 0.1) rows.push([title, '—', 'Geen kaartvlak', squareMetres(result.uncovered)]);
                 overlap ||= result.overlap > 0.1;
@@ -323,10 +340,12 @@ export function installTools(context) {
             }
             classes.append(table, make('p', 'Oppervlakten berekend uit de beschikbare kaartvlakken.', 'help'));
             if (overlap) classes.append(make('p', 'Kaartvlakken overlappen. Oppervlakten van verschillende zones of klassen kunnen deels samenvallen.', 'help'));
+            return { kind, layers };
         } catch (error) {
             if (!current()) return;
             console.error(error);
             classes.replaceChildren(make('p', 'De oppervlakten konden voor deze kaart niet worden berekend.'));
+            return { kind, layers: [], unavailable: true };
         }
     }
 
@@ -363,8 +382,10 @@ export function installTools(context) {
             list.replaceChildren(make('li', 'De bodemsignalen konden niet worden weergegeven.'));
         });
 
-        await Promise.all([...summaries, signalsReady]);
-        if (current()) printButton.disabled = false;
+        const [policies, signals] = await Promise.all([Promise.all(summaries), signalsReady]);
+        if (!current()) return;
+        areaReportMaps = { policies, signals };
+        printButton.disabled = false;
     }
 
     function getAreaReport() {
@@ -378,7 +399,10 @@ export function installTools(context) {
             if (detail.childElementCount === 1) recordDetails.get(original[index])?.(detail);
             detail.open = true;
         }
-        return { geometry: area.geometry, title: area.label, surface: squareMetres(polygonArea(area.geometry)), parcel: Boolean(area.id), results };
+        return {
+            geometry: area.geometry, title: area.label, surface: squareMetres(polygonArea(area.geometry)),
+            parcel: Boolean(area.id), results, maps: areaReportMaps,
+        };
     }
 
     element('area-tools').addEventListener('click', () => setTool('area'));

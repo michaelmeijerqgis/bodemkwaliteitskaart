@@ -215,9 +215,18 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
 }
 
 #area-print-sheet { position: absolute; left: -10000px; top: 0; width: 680px; }
-.area-report-map-section { break-inside: avoid; margin: 0 0 5mm; }
-.area-report-map { width: 680px; height: 346px; border: 1px solid var(--line); background: #e5ebe8; }
-.area-report-key { padding-left: 9px; border-left: 3px solid var(--brand-purple); }
+.area-report-map-section { break-inside: avoid; margin: 0 0 4mm; print-color-adjust: exact; }
+.area-report-map-section h3 { margin: 0 0 2mm; }
+.area-report-depth { margin: -1mm 0 2mm; color: var(--muted); }
+.area-report-map { width: 680px; height: 245px; border: 1px solid var(--line); background: #e5ebe8; }
+.area-report-legend { display: flex; flex-wrap: wrap; gap: 1mm 4mm; margin: 2mm 0 0; padding: 0; list-style: none; font-size: 9pt; }
+.area-report-legend li { display: flex; align-items: center; gap: 1.5mm; }
+.area-report-swatch { display: inline-block; flex: none; width: 4mm; height: 2.7mm; border: 1px solid #394642; background: var(--swatch); }
+.area-report-swatch.is-boundary { border: 2px solid var(--swatch); background: transparent; }
+.area-report-swatch.is-line { height: 0; border: 0; border-top: 2px solid var(--swatch); }
+.area-report-swatch.is-point { width: 2.7mm; height: 2.7mm; border: 0; border-radius: 50%; }
+.area-report-swatch.is-dashed { border: 2px dashed var(--swatch); background: transparent; }
+.area-report-note { margin: 1.5mm 0; color: var(--muted); font-size: 9pt; }
 @media print {
     body.printing-area #viewer { display: none; }
     body.printing-area #area-print-sheet {
@@ -227,5 +236,5 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
         font-size: 10pt;
     }
     #area-print-sheet h2, #area-print-sheet h3, #area-print-sheet summary { break-after: avoid; }
-    #area-print-sheet tr, #area-print-sheet .signal-record { break-inside: avoid; }
+    #area-print-sheet tr, #area-print-sheet .signal-summary > li, #area-print-sheet .signal-record { break-inside: avoid; }
 }

@@ -99,16 +99,20 @@ export function areaSignals(data, geometry, clip) {
     });
 }
 
-export function summarizeArea(data, geometry, classify, clip) {
+export function areaCoverage(data, geometry, clip) {
+    return data.index.visible(geometryBounds(geometry)).flatMap(feature => {
+        if (!isPolygon(feature.geometry)) return [];
+        const coordinates = clip.intersection(geometry.coordinates, feature.geometry.coordinates);
+        return coordinates.length ? [{ ...feature, geometry: { type: 'MultiPolygon', coordinates } }] : [];
+    });
+}
+
+export function summarizeArea(layers, geometry, clip) {
     const groups = new Map();
-    for (const feature of data.index.visible(geometryBounds(geometry))) {
-        if (!isPolygon(feature.geometry)) continue;
-        const cut = clip.intersection(geometry.coordinates, feature.geometry.coordinates);
-        if (!cut.length) continue;
-        const labels = classify(feature.properties);
+    for (const { feature, labels } of layers) {
         const key = JSON.stringify(labels);
         const group = groups.get(key) ?? { labels, parts: [] };
-        group.parts.push(cut);
+        group.parts.push(feature.geometry.coordinates);
         groups.set(key, group);
     }
     const coverage = [];

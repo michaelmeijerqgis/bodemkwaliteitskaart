@@ -1,4 +1,5 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=15';
+import { coordinatesOf, validPoint } from './location-tools.js?v=20';
+import { buildReportMaps, renderReportMap } from './report-maps.js?v=20';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -24,7 +25,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
     const printDetails = element('print-details');
     const areaSheet = element('area-print-sheet');
     const areaPrintStatus = element('area-print-status');
-    let areaMap;
+    const areaMaps = [];
 
     function snapshot() {
         const { active, ...options } = settings();
@@ -98,8 +99,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
     }
 
     function closeAreaSheet() {
-        areaMap?.remove();
-        areaMap = undefined;
+        for (const areaMap of areaMaps.splice(0)) areaMap.remove();
         document.body.classList.remove('printing-area');
         areaSheet.hidden = true;
         areaSheet.replaceChildren();
@@ -107,40 +107,38 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
     }
 
     async function printArea() {
-        if (areaMap) return;
+        if (areaMaps.length) return;
         const report = tools.getAreaReport();
         if (!report) return;
 
-        const frame = make('div', '', 'area-report-map');
-        frame.setAttribute('aria-label', 'Kaart van het geselecteerde gebied');
-        const key = make('p', 'Paars omlijnd · geselecteerd perceel of werkvak', 'area-report-key');
-        const mapSection = make('section', '', 'area-report-map-section');
-        mapSection.append(make('h3', 'Kaart van het geselecteerde gebied'), frame, key);
-        areaSheet.replaceChildren(
-            make('h2', 'Perceel- en locatiecheck'),
-            make('p', report.title + ' · ' + report.surface),
-            make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
-            mapSection, report.results,
-        );
-        areaSheet.hidden = false;
-        areaPrintStatus.textContent = 'Kaartblad voorbereiden…';
-
         try {
-            areaMap = L.map(frame, { preferCanvas: true, zoomControl: false, dragging: false, scrollWheelZoom: false });
-            const outline = L.geoJSON(report.geometry, { interactive: false,
-                style: { color: '#722580', weight: 3, fillColor: '#82368b', fillOpacity: 0.18 } }).addTo(areaMap);
-            areaMap.fitBounds(outline.getBounds(), { padding: [28, 28], maxZoom: 19, animate: false });
-            L.control.scale({ imperial: false }).addTo(areaMap);
-            if (report.parcel) areaMap.attributionControl.addAttribution('Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)');
-            const backdrop = makeBasemap();
-            let tileReady = false;
+            const { sections, cards } = buildReportMaps(make, report);
+            const results = make('section', '', 'area-report-results');
+            results.append(make('h2', 'Resultaten per kaartlaag'), report.results);
+            areaSheet.replaceChildren(
+                make('h2', 'Perceel- en locatiecheck'),
+                make('p', report.title + ' · ' + report.surface),
+                make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
+                ...sections, results,
+            );
+            areaSheet.hidden = false;
+            areaPrintStatus.textContent = 'Kaartblad voorbereiden…';
+
+            const loaded = await Promise.all(cards.map(card => {
+                const areaMap = L.map(card.frame, { preferCanvas: true, zoomControl: false, zoomSnap: 0.25, fadeAnimation: false });
+                areaMaps.push(areaMap);
+                return renderReportMap(areaMap, card, report, makeBasemap('grijs'));
+            }));
+            if (loaded.some(ready => !ready)) {
+                areaSheet.children[2].after(make('p', 'De grijze topografie is op een of meer kaarten niet geladen.'));
+            }
             await new Promise(resolve => {
-                const timeout = setTimeout(resolve, 4000);
-                backdrop.on('tileload', () => { tileReady = true; });
-                backdrop.once('load', () => { clearTimeout(timeout); resolve(); });
-                backdrop.addTo(areaMap);
+                const timeout = setTimeout(resolve, 150);
+                requestAnimationFrame(() => {
+                    clearTimeout(timeout);
+                    resolve();
+                });
             });
-            if (!tileReady) mapSection.append(make('p', 'De achtergrondkaart kon niet worden geladen.'));
             document.body.classList.add('printing-area');
             window.addEventListener('afterprint', closeAreaSheet, { once: true });
             window.print();

@@ -5,8 +5,8 @@ import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=18';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
-import { installTools } from './location-tools.js?v=15';
-import { installShare } from './share.js?v=19';
+import { installTools } from './location-tools.js?v=20';
+import { installShare } from './share.js?v=20';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -36,8 +36,7 @@ const basemapSelect = element('background');
 const photoLayers = { actueel: 'Actueel_orthoHR', '2020': '2020_ortho25', '2016': '2016_ortho25' };
 let basemap;
 
-function makeBasemap() {
-    const key = basemapSelect.value;
+function makeBasemap(key = basemapSelect.value) {
     const photo = photoLayers[key];
     const url = photo
         ? `https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/${photo}/EPSG:3857/{z}/{x}/{y}.jpeg`
