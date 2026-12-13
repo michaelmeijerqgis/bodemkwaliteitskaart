@@ -2,7 +2,7 @@ import { areaCoverage, areaSignals, containsPoint, geometryBounds, isPolygon, po
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
 import { signalSources } from './references.js?v=11';
-import { attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds, rulesOnMap } from './attention.js?v=24';
+import { archaeologyMap, attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds, rulesOnMap } from './attention.js?v=25';
 import { installTransfer } from './transfer.js?v=13';
 
 const maxArea = 25000000;
@@ -335,13 +335,23 @@ export function installTools(context) {
                 detail += distanceUnavailable ? ' Afstand kon niet worden bepaald.' : ' Geen gebied gevonden binnen 10 km.';
             }
             row.append(make('p', detail));
-            if (hits?.length || nearest || key === 'waterkering' || key === 'archeologie') row.append(make('p', source.note, 'help'));
+            if (hits?.length || nearest || key === 'waterkering') row.append(make('p', source.note, 'help'));
             const links = make('p');
             links.append(externalLink(source.sourceLabel, source.url));
             if (source.reference) links.append(' · ', externalLink(source.reference.label, source.reference.url));
             row.append(links);
             list.append(row);
         }
+        const archaeology = make('li');
+        archaeology.append(
+            make('strong', 'Archeologie'),
+            make('p', 'Archeologie is een aparte controle. Bekijk voor het werkvak de gemeentelijke zone en de bijbehorende regels voor oppervlakte en graafdiepte.'),
+        );
+        const archaeologyLinks = make('p');
+        archaeologyLinks.append(externalLink('Beleidskaarten Archeologie West-Friesland', archaeologyMap), ' · ',
+            externalLink('Regels op de kaart', rulesOnMap));
+        archaeology.append(archaeologyLinks);
+        list.append(archaeology);
         container.replaceChildren(make('h3', attentionTitle), list, externalLink('Regels op de kaart', rulesOnMap));
         return results;
     }

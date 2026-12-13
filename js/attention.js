@@ -4,6 +4,7 @@ export const attentionTitle = 'Aandachtsgebieden overige regelgeving';
 const provinceCatalog = 'https://geoapps.noord-holland.nl/kaarten2/interactieve_kaarten.htm';
 const provinceService = 'https://geoservices.noord-holland.nl/ags/rest/services/thematische_services/pnh_thema_omgevingsverordening/MapServer/';
 export const rulesOnMap = 'https://omgevingswet.overheid.nl/regels-op-de-kaart/';
+export const archaeologyMap = 'https://kaartviewer.hoorn.nl/?@Beleidskaart_archeologie';
 const arc = (layer, name) => ({ url: provinceService + layer + '/query', name, arcgis: true });
 
 export const attentionSources = {
@@ -39,22 +40,24 @@ export const attentionSources = {
             { ...arc(35), subtype: 'Regionale waterkering' },
             { ...arc(36), subtype: 'Beschermingszone regionale waterkering' },
         ],
-        note: 'Deze lagen dekken provinciale regionale keringen. Raadpleeg HHNK voor de waterschapsregels en overige werkingsgebieden.',
+        note: 'Controleer bij HHNK of het werk in de kernzone of in beschermingszone A of B ligt. Voor graven en het aanbrengen van grond kunnen andere regels gelden. De provinciale kaart toont regionale keringen en hun beschermingszones.',
         reference: { label: 'Waterschapsverordening HHNK', url: 'https://www.hhnk.nl/waterschapsverordening' },
     },
     landschap: {
         label: 'Beschermd landschap', color: '#bc6e3a',
         sourceLabel: 'Provincie Noord-Holland', url: provinceCatalog, datasets: [arc(1, 'bpl')],
-        note: 'Controleer de regels en landschappelijke waarden van dit gebied voor de voorgenomen ingreep.',
+        note: 'Controleer de kernkwaliteiten en het omgevingsplan bij afgraven, egaliseren, ophogen of wijzigen van een sloot of talud. Welk effect telt, verschilt per landschap.',
+        reference: { label: 'Kernkwaliteiten beschermd landschap', url: 'https://www.noord-holland.nl/Onderwerpen/Ruimtelijke_inrichting/Beschermd_landschap' },
     },
-    archeologie: {
-        label: 'Archeologische terreinen (AMK 2014)', color: '#9e435b', dashArray: '3 3',
-        sourceLabel: 'Rijksdienst voor het Cultureel Erfgoed', url: 'https://www.cultureelerfgoed.nl/onderwerpen/b/bronnen-en-kaarten/overzicht/archeologie-in-nederland-amk-en-ikaw',
+    aardkundig: {
+        label: 'Aardkundige waarden', color: '#9e435b', dashArray: '3 3',
+        sourceLabel: 'Provincie Noord-Holland · aardkundige waarden',
+        url: 'https://geoservices.noord-holland.nl/ags/rest/services/oi_dataservice_protected_sites/MapServer/0',
         datasets: [{
-            url: 'https://data.geo.cultureelerfgoed.nl/openbaar/wfs',
-            typeName: 'openbaar:Archeologische_Monumentenkaart_2014', name: 'toponiem',
+            url: 'https://geoservices.noord-holland.nl/ags/rest/services/oi_dataservice_protected_sites/MapServer/0/query',
+            name: 'siteName_Spelling', arcgis: true, id: 'OBJECTID',
         }],
-        note: 'Historische signaleringskaart uit 2014. Controleer het gemeentelijke omgevingsplan op archeologische regels, oppervlakte en graafdiepte.',
+        note: 'Signaal voor bijzonder reliëf of bodemopbouw. Controleer bij grondwerk welk beschermingsregime en welke regels op deze locatie gelden.',
     },
 };
 
@@ -65,13 +68,8 @@ function queryUrl(dataset, bounds, offset) {
     const bbox = bounds.join(',');
     const params = dataset.arcgis ? {
         where: '1=1', geometry: bbox, geometryType: 'esriGeometryEnvelope', inSR: 4326, outSR: 4326,
-        outFields: ['objectid', dataset.name].filter(Boolean).join(','), orderByFields: 'objectid',
+        outFields: [dataset.id ?? 'objectid', dataset.name].filter(Boolean).join(','), orderByFields: dataset.id ?? 'objectid',
         f: 'geojson', resultRecordCount: 300, resultOffset: offset,
-    } : dataset.typeName ? {
-        service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: dataset.typeName,
-        outputFormat: 'application/json', srsName: 'EPSG:4326',
-        bbox: bbox + ',urn:ogc:def:crs:OGC:1.3:CRS84', count: 300, startIndex: offset,
-        propertyName: 'ID,toponiem,gm_object', sortBy: 'ID',
     } : { bbox, limit: 100 };
     url.search = new URLSearchParams(params);
     return url;
@@ -88,18 +86,12 @@ async function queryDataset(dataset, bounds) {
         for (const feature of collection.features) {
             if (!['Polygon', 'MultiPolygon'].includes(feature.geometry?.type)) continue;
             const properties = feature.properties ?? {};
-            const name = properties[dataset.name] || properties.toponiem || properties.plaats || undefined;
+            const name = properties[dataset.name] || undefined;
             features.push({ ...feature, properties: { name, subtype: dataset.subtype } });
         }
         const next = collection.links?.find(link => link.rel === 'next');
-        const truncated = collection.properties?.exceededTransferLimit || collection.exceededTransferLimit ||
-            (dataset.typeName && collection.features.length > 0 &&
-                (Number(collection.numberMatched ?? collection.totalFeatures) > (page * 300 + collection.features.length) ||
-                    (!Number.isFinite(Number(collection.numberMatched ?? collection.totalFeatures)) && collection.features.length === 300)));
-        if (dataset.typeName && (next?.href || truncated)) {
-            // The WFS next link uses the upstream server hostname, so page through the public endpoint.
-            url = queryUrl(dataset, bounds, (page + 1) * 300);
-        } else if (next?.href) {
+        const truncated = collection.properties?.exceededTransferLimit || collection.exceededTransferLimit;
+        if (next?.href) {
             const target = new URL(next.href, url);
             if (target.origin !== url.origin) throw new Error('Onverwachte bron voor vervolgpagina.');
             url = target;

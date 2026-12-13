@@ -5,9 +5,9 @@ import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
-import { attentionSources, loadAttention } from './attention.js?v=24';
-import { installTools } from './location-tools.js?v=24';
-import { installShare } from './share.js?v=24';
+import { attentionSources, loadAttention } from './attention.js?v=25';
+import { installTools } from './location-tools.js?v=25';
+import { installShare } from './share.js?v=25';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {

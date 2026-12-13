@@ -1,4 +1,4 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=24';
+import { coordinatesOf, validPoint } from './location-tools.js?v=25';
 import { buildReportMaps, renderReportMap } from './report-maps.js?v=24';
 
 const hashKey = 'kaart=';
