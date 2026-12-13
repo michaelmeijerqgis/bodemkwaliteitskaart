@@ -1,7 +1,7 @@
 import { FeatureIndex } from './geo.js?v=9';
-import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=13';
+import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=23';
 import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=13';
-import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=23';
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
@@ -113,7 +113,16 @@ async function fetchLayer(files, signal) {
         if (!response.ok) throw new Error(`HTTP ${response.status} voor ${file}`);
         const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
         const collection = await new Response(stream).json();
-        for (const feature of collection.features) features.push(feature);
+        for (const feature of collection.features) {
+            const { properties } = feature;
+            for (const field of ['BFK', 'bfk']) {
+                const value = properties?.[field];
+                if (typeof value === 'string' && /^overige?$/i.test(value.trim())) {
+                    properties[field] = 'Landbouw/natuur';
+                }
+            }
+            features.push(feature);
+        }
     }
     signal?.throwIfAborted();
     return { features, index: new FeatureIndex(features) };
@@ -728,18 +737,20 @@ function applicationLoadMessage(state) {
 
 function appendApplicationGuidance(body, properties, theme, depth, groundClass) {
     const guidance = applicationGuidance(properties, theme, depth, origin.value);
-    const outcomes = (groundClass ? [groundClass] : ['Wonen', 'Industrie']).map(quality => {
-        const outcome = applicationOutcome(properties, theme, depth, quality);
-        const prefix = groundClass ? '' : quality + ' · ';
-        body.append(make('p', prefix + applicationOutcomes[outcome].label, 'selected-layer-name'));
+    const qualities = groundClass ? [groundClass] : ['Wonen', 'Industrie'];
+    const outcomes = qualities.map(quality => applicationOutcome(properties, theme, depth, quality));
+    // When both classes require cleaner soil, the selected layer already gives the Landbouw/natuur requirement.
+    const showOutcomes = groundClass || !outcomes.every(outcome => outcome === 'stricter');
+    for (const [index, outcome] of outcomes.entries()) {
+        const prefix = groundClass ? '' : qualities[index] + ' · ';
+        if (showOutcomes) body.append(make('p', prefix + applicationOutcomes[outcome].label, 'selected-layer-name'));
         if (groundClass && outcome === 'stricter') {
             const reference = guidance.source.label.startsWith('Nota bodembeheer')
                 ? 'de ' + guidance.source.label.replace('Nota bodembeheer', 'nota bodembeheer') : 'de geldende nota bodembeheer';
             const basis = theme.earlier ? 'de toepassingseis in ' + reference : 'de getoonde toepassingseis';
             body.append(make('p', 'Grond van klasse ' + groundClass + ' mag hier niet worden toegepast volgens ' + basis + '.', 'warning'));
         }
-        return outcome;
-    });
+    }
 
     if (guidance.description) body.append(make('p', guidance.description));
     else if (outcomes.includes('conditions')) body.append(make('p', 'Controleer in de nota welke voorwaarde voor dit kaartvlak geldt, bijvoorbeeld over herkomst, gebruik of onderzoek.'));

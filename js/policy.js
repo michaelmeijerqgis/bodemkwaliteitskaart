@@ -87,7 +87,7 @@ export const themes = {
         note: 'Nieuw maatwerkkaartbeeld. Controleer bij een locatie de ingangsdatum en of de herkomst en toepassing aan de lokale voorwaarden voldoen.',
     },
     'functie-nieuw': { source: 'functie-nieuw', field: 'bfk', colors: { ...functionColors, Onbekend: '#ffffff' }, minZoom: 11, large: true },
-    functie: { source: 'functie', field: 'BFK', colors: { ...functionColors, Overig: '#ffffff' } },
+    functie: { source: 'functie', field: 'BFK', colors: functionColors },
 };
 
 export const excavationNotes = {
