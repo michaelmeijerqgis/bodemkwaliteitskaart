@@ -86,7 +86,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
                 printDetails.append(copy);
             }
         } else if (active) {
-            for (const id of ['municipality-info', 'transition-values', 'location-content', 'point-signals', 'location-guidance']) {
+            for (const id of ['municipality-info', 'application-details', 'transition-values', 'location-content', 'point-signals', 'location-guidance']) {
                 const item = element(id);
                 if (item.hidden || !item.textContent.trim()) continue;
                 const copy = item.cloneNode(true);

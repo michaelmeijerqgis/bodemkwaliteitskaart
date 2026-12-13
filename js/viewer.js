@@ -3,9 +3,10 @@ import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes
 import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=18';
+import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { installTools } from './location-tools.js?v=15';
-import { installShare } from './share.js?v=16';
+import { installShare } from './share.js?v=19';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -600,6 +601,7 @@ async function updateApplication(state) {
     state.application = undefined;
     state.applicationError = false;
     renderTransition();
+    renderLocation();
     try {
         const [application, excavation] = await Promise.all([
             entry.request,
@@ -614,6 +616,7 @@ async function updateApplication(state) {
         state.applicationError = true;
     }
     renderTransition();
+    renderLocation();
 }
 
 async function locatePolicy(state) {
@@ -712,27 +715,66 @@ function renderSelectedLayer(point) {
     return section;
 }
 
-function renderApplicationMatch(container, point, status, groundClass) {
+function renderApplicationMatch(container, point, state) {
     if (!policyData) return;
-    const { theme, matches } = policyData.at(point, status.state);
-    const depth = depthSelect.value;
-    const results = [...new Set(matches.length
-        ? matches.map(({ properties }) => applicationOutcome(properties, theme, depth, groundClass))
-        : ['unknown'])];
+    const groundClass = chosenApplicationClass();
+    const groundClasses = groundClass ? [groundClass] : ['Wonen', 'Industrie'];
     const section = make('section', '', 'selected-layer');
-    section.append(make('h3', 'Grond van klasse ' + groundClass, 'selected-layer-heading'));
+    const heading = groundClass ? 'Grond van klasse ' + groundClass : 'Toepassen van grond · Wonen en Industrie';
+    section.append(make('h3', heading, 'selected-layer-heading'));
     const body = make('div', '', 'selected-layer-body');
-    if (results.length > 1) body.append(make('p', 'Meerdere toepassingsklassen op dit punt. Controleer de lokale voorwaarden.'));
-    for (const result of results) {
-        body.append(make('p', applicationOutcomes[result].label, 'selected-layer-name'));
-    }
-    body.append(make('p', 'Bodemlaag · ' + (theme.earlier ? earlierDepthLabel(depth, matches[0]?.properties) ?? depths[depth] : depths[depth])));
     section.append(body);
     container.append(section);
+
+    const { theme, matches } = state.status.state === 'plan'
+        ? { theme: themes['toepassing-maatwerk'], matches: state.application }
+        : policyData.at(point, state.status.state);
+    if (!matches) {
+        body.append(make('p', state.applicationError ? 'Toepassingseis kon niet worden geladen.' : 'Toepassingseis voor de gekozen herkomst laden…'));
+        return;
+    }
+
+    const depth = depthSelect.value;
+    const field = fieldForDepth(theme, depth);
+    if (!field || !matches.length) {
+        body.append(make('p', 'Geen toepassingseis op de kaart voor deze locatie en bodemlaag.'));
+        return;
+    }
+
+    if (matches.length > 1) body.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken. Controleer welk vlak bij de bestemming hoort.'));
+    let showGeneralChecks = false;
+    for (const { properties } of matches) {
+        const label = theme.earlier ? earlierDepthLabel(depth, properties) : depths[depth];
+        if (matches.length > 1) body.append(make('h4', zoneForDepth(properties, depth) || 'Kaartvlak'));
+        body.append(make('p', 'Bodemlaag · ' + label));
+        body.append(make('p', 'Toepassingseis volgens kaart · ' + (properties[field] || 'Onbekend')));
+        const outcomes = groundClasses.map(quality => applicationOutcome(properties, theme, depth, quality));
+        for (const [index, outcome] of outcomes.entries()) {
+            const prefix = groundClass ? '' : groundClasses[index] + ' · ';
+            body.append(make('p', prefix + applicationOutcomes[outcome].label, 'selected-layer-name'));
+        }
+
+        const guidance = applicationGuidance(properties, theme, depth, origin.value);
+        if (guidance.description) body.append(make('p', guidance.description));
+        else if (outcomes.includes('conditions')) body.append(make('p', 'Controleer in de nota welke voorwaarde voor dit kaartvlak geldt, bijvoorbeeld over herkomst, gebruik of onderzoek.'));
+        else if (outcomes.every(outcome => outcome === 'unknown')) body.append(make('p', 'Bepaal de toepassingseis voor de locatie aan de hand van de toepasselijke regels en bodemgegevens.'));
+
+        const link = make('a', guidance.source.label);
+        link.href = guidance.source.url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        const source = make('p');
+        source.append(link);
+        body.append(source);
+        showGeneralChecks ||= outcomes.includes('match') || outcomes.includes('conditions') || Boolean(guidance.description);
+    }
+    if (showGeneralChecks) body.append(make('p', 'Controleer herkomst, gebruik en aanvullende eisen zoals PFAS. Toon de kwaliteit van de partij aan met een passend bewijsmiddel.', 'help'));
 }
 
 function renderLocation() {
     const panel = element('location-content');
+    const applications = element('application-details');
+    applications.replaceChildren();
     element('close-location').hidden = !activeLocation;
     if (!activeLocation) {
         panel.replaceChildren(make('p', 'Klik op de kaart of zoek een locatie.'));
@@ -745,8 +787,9 @@ function renderLocation() {
     panel.replaceChildren();
     const showSelectedLayer = activeLocation.municipality && activeLocation.status.state !== 'plan';
     if (showSelectedLayer) panel.append(renderSelectedLayer(point));
-    const groundClass = chosenApplicationClass();
-    if (groundClass && activeLocation.municipality) renderApplicationMatch(panel, point, activeLocation.status, groundClass);
+    if (layerSelect.value === 'toepassing' && activeLocation.municipality) {
+        renderApplicationMatch(applications, point, activeLocation);
+    }
 
 }
 
