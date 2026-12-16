@@ -1,9 +1,9 @@
 import { areaCoverage, areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=20';
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
-import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=13';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
 import { signalSources } from './references.js?v=11';
 import { archaeologyMap, attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds, rulesOnMap } from './attention.js?v=25';
-import { installTransfer } from './transfer.js?v=13';
+import { installTransfer } from './transfer.js?v=27';
 
 const maxArea = 25000000;
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';

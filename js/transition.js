@@ -4,6 +4,7 @@ const localDate = new Intl.DateTimeFormat('en-CA', {
 
 export const transitions = {
     GM0388: { adopted: true, planEffective: null },
+    GM0432: { adopted: true, planEffective: null },
     GM0532: { adopted: '2026-11-26', planEffective: null },
 };
 

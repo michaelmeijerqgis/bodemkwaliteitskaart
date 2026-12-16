@@ -1,13 +1,13 @@
 import { FeatureIndex } from './geo.js?v=9';
 import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=23';
-import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=13';
-import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=23';
+import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=27';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, loadAttention } from './attention.js?v=25';
-import { installTools } from './location-tools.js?v=26';
-import { installShare } from './share.js?v=26';
+import { installTools } from './location-tools.js?v=27';
+import { installShare } from './share.js?v=27';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {

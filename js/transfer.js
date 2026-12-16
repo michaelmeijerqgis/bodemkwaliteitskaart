@@ -1,5 +1,5 @@
 import { depths, earlierDepthLabel, earlierDepths } from './policy.js?v=13';
-import { mapUsesNew, transitionStatus } from './transition.js?v=13';
+import { mapUsesNew, transitionStatus } from './transition.js?v=27';
 
 export function transferFields(code, role, { origin, oldDepth, newDepth }, today) {
     const { state } = transitionStatus(code, today);
