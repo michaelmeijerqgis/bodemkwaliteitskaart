@@ -92,6 +92,7 @@ export function buildReportMaps(make, report) {
         return section;
     }
 
+    const overview = addMap('Overzicht geselecteerd gebied');
     const policies = report.maps?.policies ?? [];
     const topic = kind => results.querySelector('[data-report-topic="' + kind + '"]');
     for (const { kind, layers, unavailable } of policies) {
@@ -158,7 +159,6 @@ export function buildReportMaps(make, report) {
         addSignalMap('signals', title, report.maps?.signals?.filter(({ key, hits }) => keys.includes(key) && hits?.length));
     }
     addSignalMap('attention', 'Aandachtsgebieden in het werkvak', report.maps?.attention?.filter(({ hits }) => hits?.length));
-    const overview = cards.length ? undefined : addMap('Overzicht geselecteerd gebied');
     return { cards, overview };
 }
 

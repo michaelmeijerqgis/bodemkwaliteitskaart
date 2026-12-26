@@ -1,5 +1,5 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=28';
-import { buildReportMaps, renderReportMap } from './report-maps.js?v=24';
+import { coordinatesOf, validPoint } from './location-tools.js?v=29';
+import { buildReportMaps, renderReportMap } from './report-maps.js?v=29';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -64,7 +64,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         printDetails.append(
             make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
             make('p', (active ? 'Locatie ' + (active.name ? active.name + ' · ' : '') : 'Kaartcentrum ') + y.toFixed(5) + ', ' + x.toFixed(5)),
-            make('p', element('layer').selectedOptions[0].label + (element('depth-control').hidden ? '' : ' · ' + element('depth').selectedOptions[0].label)),
+            make('p', element('layer').selectedOptions[0].label + (element('layer').value === 'functie' ? '' : ' · ' + element('depth').selectedOptions[0].label)),
         );
         if (applicationClass) printDetails.append(make('p', 'Filter · grond van klasse ' + applicationClass));
         const legend = element('legend').cloneNode(true);
@@ -77,15 +77,12 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         }
         const visible = signals.filter(signal => signal.checkbox.checked).map(signal => signal.source.label);
         if (visible.length) printDetails.append(make('p', 'Aangevinkte bodemsignalen en aandachtsgebieden · ' + visible.join(', ')));
-        const analysis = tools.getPrintSections().filter(Boolean);
-        if (analysis.length) {
-            if (tools.areaLabel && analysis.includes(element('area-results'))) printDetails.append(make('h3', tools.areaLabel));
-            for (const section of analysis) {
-                const copy = section.cloneNode(true);
-                copy.removeAttribute('id');
-                for (const button of copy.querySelectorAll('button')) button.remove();
-                printDetails.append(copy);
-            }
+        const transfer = tools.getTransferPrintSection();
+        if (transfer) {
+            const copy = transfer.cloneNode(true);
+            copy.removeAttribute('id');
+            for (const button of copy.querySelectorAll('button')) button.remove();
+            printDetails.append(copy);
         } else if (active) {
             for (const id of ['municipality-info', 'application-details', 'transition-values', 'location-content', 'point-signals', 'point-attention', 'location-guidance']) {
                 const item = element(id);
@@ -96,6 +93,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
                 printDetails.append(copy);
             }
         }
+        for (const detail of printDetails.querySelectorAll('details')) detail.open = !detail.hidden;
         window.print();
     }
 
@@ -107,6 +105,50 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         areaPrintStatus.textContent = '';
     }
 
+    function reportSummary(report) {
+        const section = make('section', '', 'area-report-summary');
+        section.append(make('h3', 'Beleid in het werkvak'));
+        const table = make('table', '', 'policy-table');
+        const headings = table.createTHead().insertRow();
+        for (const label of ['Onderdeel', 'Kaartwaarden', 'Bronkaart']) {
+            const cell = make('th', label);
+            cell.scope = 'col';
+            headings.append(cell);
+        }
+        const body = table.createTBody();
+        for (const [kind, label] of [['toepassing', 'Toepassingseis'], ['ontgraving', 'Ontgravingsklasse'], ['functie', 'Bodemfunctieklasse']]) {
+            const policy = report.maps?.policies.find(entry => entry.kind === kind);
+            const layers = policy?.layers ?? [];
+            const values = layers.flatMap(layer => layer.values);
+            const classes = [...new Set(values.map(({ labels }) => labels[2]))];
+            const sources = [...new Set(values.map(({ labels }) => labels[3]))];
+            const row = body.insertRow();
+            const title = make('th', label);
+            title.scope = 'row';
+            row.append(title);
+            const message = !policy || policy.unavailable ? 'Bron niet beschikbaar' : 'Geen kaartvlakken';
+            row.insertCell().textContent = classes.length > 3 ? 'Meerdere klassen · zie detailtabel'
+                : classes.join(' / ') || message;
+            row.insertCell().textContent = sources.join(' / ') || '—';
+        }
+        section.append(table, make('p', 'De detailtabellen tonen per kaart de bodemlagen, de oppervlakten en eventuele ontbrekende dekking.', 'help'));
+        section.append(make('h3', 'Belangrijkste aandachtspunten'));
+        const signals = [...(report.maps?.signals ?? []), ...(report.maps?.attention ?? [])];
+        const issues = make('ul', '', 'area-summary-list');
+        for (const { source, hits, nearest, distanceUnavailable } of signals) {
+            let item;
+            if (!hits) item = source.label + ' · bron niet beschikbaar';
+            else if (hits.length) item = source.label + ' · ' + hits.length + (hits.length === 1 ? ' treffer' : ' treffers');
+            else if (nearest) item = source.label + ' · ' + (nearest.name || 'dichtstbijzijnde gebied') + ' op circa ' +
+                new Intl.NumberFormat('nl-NL').format(Math.round(nearest.distance)) + ' m';
+            else if (distanceUnavailable) item = source.label + ' · afstand niet beschikbaar';
+            if (item) issues.append(make('li', item));
+        }
+        if (issues.childElementCount) section.append(issues);
+        else section.append(make('p', signals.length ? 'Geen treffers in de gecontroleerde kaartlagen.' : 'Kaartcontroles niet beschikbaar.'));
+        return section;
+    }
+
     async function printArea() {
         if (areaMaps.length) return;
         const report = tools.getAreaReport();
@@ -114,15 +156,15 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
 
         try {
             const { cards, overview } = buildReportMaps(make, report);
+            const summary = reportSummary(report);
             const results = make('section', '', 'area-report-results');
             results.append(make('h2', 'Resultaten per kaartlaag'), report.results);
             areaSheet.replaceChildren(
                 make('h2', 'Perceel- en locatiecheck'),
                 make('p', report.title + ' · ' + report.surface),
                 make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
-                results,
+                overview, summary, results,
             );
-            if (overview) areaSheet.append(overview);
             areaSheet.hidden = false;
             areaPrintStatus.textContent = 'Kaartblad voorbereiden…';
 

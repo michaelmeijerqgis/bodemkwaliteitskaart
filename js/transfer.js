@@ -39,8 +39,17 @@ export function installTransfer({ element, make, map, areaData }, setPickMode) {
 
     const position = latlng => [latlng.lng, latlng.lat];
 
+    function showStep(step) {
+        for (const id of ['source', 'destination', 'compare']) {
+            const item = element('transfer-step-' + id);
+            if (id === step) item.setAttribute('aria-current', 'step');
+            else item.removeAttribute('aria-current');
+        }
+    }
+
     function choose(role) {
         setPickMode(role);
+        showStep(role);
         instruction.textContent = 'Klik op de kaart of kies een zoekresultaat voor ' + roles[role].toLowerCase() + '.';
     }
 
@@ -118,7 +127,10 @@ export function installTransfer({ element, make, map, areaData }, setPickMode) {
     async function render() {
         const run = ++revision;
         const current = () => revision === run;
+        const comparing = Boolean(entries.source && entries.destination);
+        showStep(comparing ? 'compare' : entries.source ? 'destination' : 'source');
         element('clear-transfer').hidden = !entries.source && !entries.destination;
+        element('transfer-fields').hidden = !comparing;
         results.replaceChildren();
         if (!entries.source && !entries.destination) return;
         results.append(make('p', 'Kaartwaarden ophalen…'));
@@ -128,7 +140,16 @@ export function installTransfer({ element, make, map, areaData }, setPickMode) {
             inspect(entries.destination, 'destination', options, current),
         ]);
         if (!current()) return;
-        results.replaceChildren(show(source, 'source'), show(destination, 'destination'));
+        const comparison = make('div', '', 'transfer-comparison');
+        comparison.append(show(source, 'source'), show(destination, 'destination'));
+        results.replaceChildren(comparison);
+        if (comparing && source?.fields && destination?.fields) {
+            for (const [select, previous] of [[oldDepth, true], [newDepth, false]]) {
+                select.closest('label').hidden = ![source, destination].some(result => result.fields.old === previous);
+            }
+        } else {
+            for (const select of [oldDepth, newDepth]) select.closest('label').hidden = false;
+        }
         if (!entries.source || !entries.destination) return;
         results.append(make('h3', 'Nog te controleren'));
         const list = make('ul');

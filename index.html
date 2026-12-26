@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=21">
+    <link rel="stylesheet" href="css/viewer.css?v=29">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=28"></script>
+    <script type="module" src="js/viewer.js?v=29"></script>
 </head>
 <body>
     <header class="app-header">
@@ -41,14 +41,11 @@
                 <ul id="search-results" class="search-results"></ul>
             </form>
 
-            <section class="settings">
-                <label class="signal-choice" for="transition-overlay">
-                    <input id="transition-overlay" type="checkbox" aria-describedby="transition-description">
-                    Overgangsrecht locaties BKK
-                </label>
-                <p id="transition-description" class="help">Toont de kaartstatus per gemeente.</p>
-                <p id="transition-status" class="status" role="status"></p>
-            </section>
+            <div class="start-actions tool-buttons" aria-label="Locatie en grondverzet">
+                <button id="start-parcel" type="button">PDOK-perceel kiezen</button>
+                <button id="start-draw" type="button">Teken werkvak</button>
+                <button id="transfer-tools" type="button">Grondverzetcheck</button>
+            </div>
 
             <section class="settings">
                 <h2>Beleidskaart</h2>
@@ -80,8 +77,6 @@
                 </div>
                 <p id="layer-status" class="status" role="status"></p>
                 <button id="retry" type="button" hidden>Opnieuw laden</button>
-                <label class="range-label" for="opacity">Transparantie <output id="opacity-value" for="opacity">40%</output></label>
-                <input id="opacity" type="range" min="0" max="90" value="40" step="5">
             </section>
 
             <details class="settings legend-panel" open>
@@ -93,47 +88,43 @@
                 </div>
             </details>
 
-            <details class="settings" open>
-                <summary>Kaarttools</summary>
-                <div class="tool-buttons">
-                    <button id="area-tools" type="button">Perceel- en locatiecheck</button>
-                    <button id="transfer-tools" type="button">Grondverzetcheck</button>
-                    <button id="share-view" type="button">Kopieer kaartlink</button>
-                    <button id="print-map" type="button">Kaartblad afdrukken</button>
-                </div>
-                <p id="share-status" class="status" role="status"></p>
-                <input id="share-link" type="url" readonly aria-label="Kaartlink" hidden>
+            <details class="settings map-layer-settings">
+                <summary>Kaartlagen <span id="active-layers" class="layer-count" hidden></span></summary>
+                <details id="signal-controls" class="layer-group">
+                    <summary>Bodemsignalen</summary>
+                    <div id="signal-options"></div>
+                </details>
+                <details id="attention-controls" class="layer-group">
+                    <summary>Aandachtsgebieden overige regelgeving</summary>
+                    <div id="attention-options"></div>
+                    <a class="small-link" href="https://kaartviewer.hoorn.nl/?@Beleidskaart_archeologie" target="_blank" rel="noopener">Beleidskaarten Archeologie West-Friesland</a>
+                </details>
+                <details class="layer-group">
+                    <summary>Achtergrond en weergave</summary>
+                    <label class="sr-only" for="background">Achtergrondkaart</label>
+                    <select id="background">
+                        <option value="grijs">Topografie · grijs</option>
+                        <option value="standaard">Topografie · kleur</option>
+                        <option value="actueel">Luchtfoto · actueel</option>
+                        <option value="2020">Luchtfoto · 2020</option>
+                        <option value="2016">Luchtfoto · 2016</option>
+                    </select>
+                    <p id="background-status" class="status" role="status"></p>
+                    <label class="signal-choice" for="parcel-overlay">
+                        <input type="checkbox" id="parcel-overlay" aria-describedby="parcel-overlay-status"> Kadastrale percelen
+                    </label>
+                    <p id="parcel-overlay-status" class="status" role="status"></p>
+                    <label class="signal-choice" for="transition-overlay">
+                        <input id="transition-overlay" type="checkbox" aria-describedby="transition-description">
+                        Overgangsrecht locaties BKK
+                    </label>
+                    <p id="transition-description" class="help">Toont de kaartstatus per gemeente.</p>
+                    <p id="transition-status" class="status" role="status"></p>
+                    <label class="range-label" for="opacity">Transparantie beleidskaart <output id="opacity-value" for="opacity">40%</output></label>
+                    <input id="opacity" type="range" min="0" max="90" value="40" step="5">
+                    <a class="small-link" href="https://www.topotijdreis.nl/" target="_blank" rel="noopener">Oudere kaarten en foto’s via Topotijdreis</a>
+                </details>
             </details>
-
-            <section class="settings">
-                <h2>Achtergrond</h2>
-                <label class="sr-only" for="background">Achtergrondkaart</label>
-                <select id="background">
-                    <option value="grijs">Topografie · grijs</option>
-                    <option value="standaard">Topografie · kleur</option>
-                    <option value="actueel">Luchtfoto · actueel</option>
-                    <option value="2020">Luchtfoto · 2020</option>
-                    <option value="2016">Luchtfoto · 2016</option>
-                </select>
-                <p id="background-status" class="status" role="status"></p>
-                <label class="signal-choice" for="parcel-overlay">
-                    <input type="checkbox" id="parcel-overlay" aria-describedby="parcel-overlay-status"> Kadastrale percelen
-                </label>
-                <p id="parcel-overlay-status" class="status" role="status"></p>
-                <a class="small-link" href="https://www.topotijdreis.nl/" target="_blank" rel="noopener">Oudere kaarten en foto’s via Topotijdreis</a>
-            </section>
-
-            <section id="signal-controls" class="settings" aria-labelledby="signal-title" hidden>
-                <h2 id="signal-title">Bodemsignalen</h2>
-                <div id="signal-options"></div>
-                <p class="help">Klik op een locatie of controleer een werkvak om de geregistreerde signalen en maatregelen te bekijken.</p>
-            </section>
-
-            <section id="attention-controls" class="settings" aria-labelledby="attention-title">
-                <h2 id="attention-title">Aandachtsgebieden overige regelgeving</h2>
-                <div id="attention-options"></div>
-                <a class="small-link" href="https://kaartviewer.hoorn.nl/?@Beleidskaart_archeologie" target="_blank" rel="noopener">Beleidskaarten Archeologie West-Friesland</a>
-            </section>
         </aside>
 
         <section class="map-workspace" aria-label="Kaart en locatie-informatie">
@@ -141,91 +132,111 @@
             <div id="map-tools" class="map-tools" hidden>
                 <div class="location-header">
                     <h2 id="map-tools-title"></h2>
+                    <button type="button" class="result-toggle" aria-expanded="true" aria-controls="tool-body">Inklappen</button>
                     <button id="close-map-tools" type="button" aria-label="Kaarttool sluiten">×</button>
                 </div>
-                <section id="area-tool" hidden>
-                    <div class="tool-buttons">
-                        <button id="pick-parcel" type="button" aria-pressed="false">PDOK-perceel kiezen</button>
-                        <button id="draw-area" type="button" aria-pressed="false">Teken werkvak</button>
-                        <button id="undo-vertex" type="button" hidden>Laatste punt weg</button>
-                        <button id="finish-area" type="button" hidden>Tekenwerk afronden</button>
-                        <button id="cancel-area-pick" type="button" hidden>Annuleren</button>
-                        <button id="clear-area" type="button" hidden>Vlak wissen</button>
-                    </div>
-                    <p id="area-help" class="help" role="status">Zoek op perceelnummer, kies een perceel op de kaart of teken je werkvak.</p>
-                    <div class="tool-buttons" id="area-print-actions" hidden>
-                        <button id="area-print" type="button" disabled>Resultaten afdrukken / opslaan als pdf</button>
-                    </div>
-                    <p id="area-print-status" class="status" role="status"></p>
-                    <div id="area-results" aria-live="polite"></div>
-                </section>
-                <section id="transfer-tool" hidden>
-                    <div class="tool-buttons">
-                        <button id="pick-source" type="button" aria-pressed="false">Kies herkomst</button>
-                        <button id="pick-destination" type="button" aria-pressed="false">Kies bestemming</button>
-                        <button id="clear-transfer" type="button" hidden>Locaties wissen</button>
-                    </div>
-                    <p id="transfer-help" class="help" role="status">Wijs herkomst en bestemming aan of gebruik de zoekbalk.</p>
-                    <div class="transfer-fields">
-                        <label for="transfer-new-depth">Bodemlaag nieuw beleid
-                            <select id="transfer-new-depth">
-                                <option value="BG">Bovengrond (0–0,5 m-mv)</option>
-                                <option value="TL">Tussenlaag (0,5–1,0 m-mv)</option>
-                                <option value="OG">Ondergrond (1,0–2,0 m-mv)</option>
-                            </select>
-                        </label>
-                        <label for="transfer-old-depth">Bodemlaag beleidskaart 2015-2026
-                            <select id="transfer-old-depth">
-                                <option value="BG">Bovengrond (0–0,5 m-mv)</option>
-                                <option value="OG">Ondergrond (0,5–2,0 of 1,0–2,0 m-mv)</option>
-                            </select>
-                        </label>
-                        <label for="transfer-origin">Herkomst van de grond
-                            <select id="transfer-origin">
-                                <option value="unknown">Nog te bepalen</option>
-                                <option value="inside">Binnen het aangewezen bodembeheergebied</option>
-                                <option value="outside">Buiten het aangewezen bodembeheergebied</option>
-                            </select>
-                        </label>
-                        <label for="transfer-use">Gebruik van de bestemming
-                            <select id="transfer-use">
-                                <option value="unknown">Nog te bepalen</option>
-                                <option value="regular">Overig gebruik</option>
-                                <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
-                            </select>
-                        </label>
-                    </div>
-                    <div id="transfer-results" aria-live="polite"></div>
-                </section>
+                <div id="tool-body">
+                    <section id="area-tool" hidden>
+                        <div class="tool-buttons">
+                            <button id="pick-parcel" type="button" aria-pressed="false">PDOK-perceel kiezen</button>
+                            <button id="draw-area" type="button" aria-pressed="false">Teken werkvak</button>
+                            <button id="undo-vertex" type="button" hidden>Laatste punt weg</button>
+                            <button id="finish-area" type="button" hidden>Tekenwerk afronden</button>
+                            <button id="cancel-area-pick" type="button" hidden>Annuleren</button>
+                            <button id="clear-area" type="button" hidden>Vlak wissen</button>
+                        </div>
+                        <p id="area-help" class="help" role="status">Zoek op perceelnummer, kies een perceel op de kaart of teken je werkvak.</p>
+                        <div class="tool-buttons" id="area-print-actions" hidden>
+                            <button id="area-print" type="button" disabled>Locatierapport afdrukken / opslaan als PDF</button>
+                        </div>
+                        <p id="area-print-status" class="status" role="status"></p>
+                        <div id="area-results" aria-live="polite"></div>
+                    </section>
+                    <section id="transfer-tool" hidden>
+                        <ol class="transfer-steps" aria-label="Stappen grondverzetcheck">
+                            <li id="transfer-step-source" aria-current="step">Herkomst</li>
+                            <li id="transfer-step-destination">Bestemming</li>
+                            <li id="transfer-step-compare">Vergelijken</li>
+                        </ol>
+                        <div class="tool-buttons">
+                            <button id="pick-source" type="button" aria-pressed="false">Kies herkomst</button>
+                            <button id="pick-destination" type="button" aria-pressed="false">Kies bestemming</button>
+                            <button id="clear-transfer" type="button" hidden>Locaties wissen</button>
+                        </div>
+                        <p id="transfer-help" class="help" role="status">Wijs herkomst en bestemming aan of gebruik de zoekbalk.</p>
+                        <div id="transfer-fields" class="transfer-fields" hidden>
+                            <label for="transfer-new-depth">Bodemlaag nieuw beleid
+                                <select id="transfer-new-depth">
+                                    <option value="BG">Bovengrond (0–0,5 m-mv)</option>
+                                    <option value="TL">Tussenlaag (0,5–1,0 m-mv)</option>
+                                    <option value="OG">Ondergrond (1,0–2,0 m-mv)</option>
+                                </select>
+                            </label>
+                            <label for="transfer-old-depth">Bodemlaag beleidskaart 2015-2026
+                                <select id="transfer-old-depth">
+                                    <option value="BG">Bovengrond (0–0,5 m-mv)</option>
+                                    <option value="OG">Ondergrond (0,5–2,0 of 1,0–2,0 m-mv)</option>
+                                </select>
+                            </label>
+                            <label for="transfer-origin">Herkomst van de grond
+                                <select id="transfer-origin">
+                                    <option value="unknown">Nog te bepalen</option>
+                                    <option value="inside">Binnen het aangewezen bodembeheergebied</option>
+                                    <option value="outside">Buiten het aangewezen bodembeheergebied</option>
+                                </select>
+                            </label>
+                            <label for="transfer-use">Gebruik van de bestemming
+                                <select id="transfer-use">
+                                    <option value="unknown">Nog te bepalen</option>
+                                    <option value="regular">Overig gebruik</option>
+                                    <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div id="transfer-results" aria-live="polite"></div>
+                    </section>
+                </div>
             </div>
             <div id="print-details" class="print-only"></div>
-            <button id="reset-view" type="button" class="map-action">Hele regio</button>
-            <aside id="location-panel" class="location" aria-labelledby="location-title">
+            <details class="map-action">
+                <summary>Kaartacties</summary>
+                <div class="tool-buttons">
+                    <button id="reset-view" type="button">Hele regio</button>
+                    <button id="share-view" type="button">Kopieer kaartlink</button>
+                    <button id="print-map" type="button">Huidige kaart afdrukken</button>
+                </div>
+                <p id="share-status" class="status" role="status"></p>
+                <input id="share-link" type="url" readonly aria-label="Kaartlink" hidden>
+            </details>
+            <aside id="location-panel" class="location" aria-labelledby="location-title" hidden>
                 <div class="location-header">
                     <h2 id="location-title">Locatie-informatie</h2>
+                    <button type="button" class="result-toggle" aria-expanded="true" aria-controls="location-body" hidden>Inklappen</button>
                     <button id="close-location" type="button" aria-label="Locatie sluiten" hidden>×</button>
                 </div>
-                <div id="location-context" hidden>
-                    <p id="location-label"></p>
-                    <h3>Beleid op deze locatie</h3>
-                    <div id="municipality-info" aria-live="polite"></div>
-                    <div id="origin-control" hidden>
-                        <label for="origin">Herkomst van de toe te passen grond</label>
-                        <select id="origin">
-                            <option value="inside" selected>Binnen het aangewezen bodembeheergebied</option>
-                            <option value="outside">Buiten het aangewezen bodembeheergebied</option>
-                            <option value="unknown">Onbekend</option>
-                        </select>
+                <div id="location-body">
+                    <div id="location-context" hidden>
+                        <p id="location-label"></p>
+                        <h3>Beleid op deze locatie</h3>
+                        <div id="municipality-info" aria-live="polite"></div>
+                        <div id="origin-control" hidden>
+                            <label for="origin">Herkomst van de toe te passen grond</label>
+                            <select id="origin">
+                                <option value="inside" selected>Binnen het aangewezen bodembeheergebied</option>
+                                <option value="outside">Buiten het aangewezen bodembeheergebied</option>
+                                <option value="unknown">Onbekend</option>
+                            </select>
+                        </div>
+                        <div id="application-details"></div>
+                        <div id="transition-values" aria-live="polite"></div>
                     </div>
-                    <div id="application-details"></div>
-                    <div id="transition-values" aria-live="polite"></div>
+                    <div id="location-content" aria-live="polite">
+                        <p>Klik op de kaart of zoek een locatie.</p>
+                    </div>
+                    <div id="point-signals"></div>
+                    <div id="point-attention"></div>
+                    <p id="location-guidance" class="policy-warning" hidden>Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.</p>
                 </div>
-                <div id="location-content" aria-live="polite">
-                    <p>Klik op de kaart of zoek een locatie.</p>
-                </div>
-                <div id="point-signals"></div>
-                <div id="point-attention"></div>
-                <p id="location-guidance" class="policy-warning" hidden>Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.</p>
             </aside>
         </section>
     </main>

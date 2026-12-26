@@ -1,13 +1,13 @@
 import { FeatureIndex } from './geo.js?v=9';
-import { depths, earlierClass, earlierDepthLabel, earlierDepths, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=23';
+import { depths, earlierClass, earlierDepthLabel, excavationNotes, policyThemes, regionBounds, themes } from './policy.js?v=23';
 import { mapUsesNew, transitionPhases, transitionStatus } from './transition.js?v=27';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, loadAttention } from './attention.js?v=25';
-import { installTools } from './location-tools.js?v=28';
-import { installShare } from './share.js?v=28';
+import { installTools } from './location-tools.js?v=29';
+import { installShare } from './share.js?v=29';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -31,7 +31,24 @@ new L.Control.Measure({
     primaryAreaUnit: 'sqmeters',
     secondaryAreaUnit: 'hectares',
 }).addTo(map);
-element('reset-view').addEventListener('click', () => map.fitBounds(regionBounds));
+element('reset-view').addEventListener('click', event => {
+    event.currentTarget.closest('details').open = false;
+    map.fitBounds(regionBounds);
+});
+new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(element('map'));
+
+function expandResult(panel, open = true) {
+    const button = panel.querySelector('.result-toggle');
+    element(button.getAttribute('aria-controls')).hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? 'Inklappen' : 'Uitklappen';
+}
+
+for (const button of document.querySelectorAll('.result-toggle')) {
+    button.addEventListener('click', () => {
+        expandResult(button.closest('.map-tools, .location'), button.getAttribute('aria-expanded') !== 'true');
+    });
+}
 
 const basemapSelect = element('background');
 const photoLayers = { actueel: 'Actueel_orthoHR', '2020': '2020_ortho25', '2016': '2016_ortho25' };
@@ -304,11 +321,11 @@ function renderPolicy() {
 function describeDepth() {
     const depth = depthSelect.value;
     const note = element('depth-note');
-    const earlier = themes[policyThemes[layerSelect.value].earlier];
-    note.textContent = depth === 'TL'
+    note.textContent = layerSelect.value === 'functie'
+        ? 'De bodemfunctieklasse geldt voor alle dieptes. De keuze geldt voor het locatieoverzicht.'
+        : depth === 'TL'
         ? 'De eerdere kaartgegevens in deze viewer hebben geen afzonderlijke tussenlaag.'
         : depth === 'OG' ? 'Het dieptebereik van de ondergrond hangt af van de bronkaart op de locatie.' : '';
-    element('depth-control').hidden = Boolean(earlier.field);
     element('policy-choice-note').textContent = layerSelect.value === 'toepassing'
         ? 'Toont de kaart 2015–2026 totdat het nieuwe beleid in het omgevingsplan in werking is.'
         : '';
@@ -361,7 +378,6 @@ depthSelect.addEventListener('change', () => {
     describeDepth();
     renderPolicy();
     renderLegend();
-    renderTransition();
     renderLocation();
 });
 applicationClassSelect.addEventListener('change', () => {
@@ -429,6 +445,7 @@ function renderSignal(state) {
 }
 
 async function changeSignal(state) {
+    updateLayerCount();
     const request = Symbol();
     state.request = request;
     state.drawn?.remove();
@@ -485,6 +502,17 @@ function createSignals() {
     element('signal-controls').hidden = signalControls.length === 0;
 }
 
+function updateLayerCount() {
+    const count = document.querySelectorAll('.map-layer-settings input[type="checkbox"]:checked').length;
+    const label = element('active-layers');
+    label.textContent = count + ' actief';
+    label.hidden = count === 0;
+}
+
+element('viewer').addEventListener('change', event => {
+    if (event.target.matches('.map-layer-settings input[type="checkbox"]')) updateLayerCount();
+});
+
 function addField(list, label, value) {
     if (value == null || value === '') return;
     list.append(make('dt', label), make('dd', value));
@@ -493,9 +521,6 @@ function addField(list, label, value) {
 const origin = element('origin');
 const municipalityInfo = element('municipality-info');
 const transitionValues = element('transition-values');
-let applicationRequest;
-let applicationController;
-
 function areaData(source, signal) {
     return loadData(source, kaartbestanden[source], signal);
 }
@@ -504,271 +529,144 @@ function pointOf({ latlng }) {
     return [latlng.lng, latlng.lat];
 }
 
-function addEarlierValues(container, hits, includeExcavation) {
-    container.append(make('h3', 'Beleidskaart 2015-2026'));
-    if (!hits.length) {
-        container.append(make('p', 'Geen vlak gevonden in de eerdere kaart.'));
-        return;
-    }
-    if (hits.length > 1) {
-        container.append(make('p', 'Hier overlappen meerdere vlakken uit de eerdere kaart.', 'warning'));
-    }
-    for (const { properties } of hits) {
-        const table = make('table', '', 'policy-table');
-        const heading = table.createTHead().insertRow();
-        const labels = ['Bodemlaag', ...(includeExcavation ? ['Ontgraving'] : []), 'Toepassing kaart', 'Toepassing nota'];
-        for (const label of labels) {
-            const th = make('th', label);
-            th.scope = 'col';
-            heading.append(th);
-        }
-        const body = table.createTBody();
-        for (const suffix of Object.keys(earlierDepths)) {
-            const label = earlierDepthLabel(suffix, properties);
-            const row = body.insertRow();
-            const values = [label, ...(includeExcavation ? [properties['BKK_O' + suffix]] : []),
-                properties['BKK_T' + suffix], properties['NOTA_T' + suffix]];
-            for (const value of values) {
-                row.insertCell().textContent = value || '—';
-            }
-        }
-        container.append(table);
-    }
-    const functions = cardValues(hits, 'BFK');
-    if (functions) container.append(make('p', 'Bodemfunctieklasse · ' + functions));
-    container.append(make('p', 'Bodemlagen volgens de bronkaart. Raadpleeg de lokale nota voor diepte en voorwaarden.'));
-}
+function pointPolicy(state, kind) {
+    const useNew = mapUsesNew(state.status.state, kind);
+    const pair = policyThemes[kind];
+    const theme = themes[useNew ? pair.newer : pair.earlier];
+    if (!useNew) return {
+        theme, hits: state.earlier, error: state.earlierError, source: 'Beleidskaart 2015–2026',
+    };
 
-function cardValues(hits, field) {
-    return [...new Set((hits ?? []).map(({ properties }) => properties[field]).filter(Boolean))].join(' / ');
-}
-
-function addNewValues(container, state) {
-    const depth = depthSelect.value;
-    const sourceIsLocal = state.applicationSource === 'toepassing-maatwerk';
-    container.append(make('h3', 'Nieuw beleid (2026)'));
-    if (!state.application) {
-        container.append(make('p', state.applicationError ? 'Nieuwe kaartwaarden konden niet worden opgehaald.' : 'Nieuwe kaartwaarden laden…'));
-        return;
-    }
-    if (!state.application.length && !state.excavation?.length) {
-        container.append(make('p', 'Geen kaartwaarden gevonden op dit punt.'));
-        return;
-    }
-
-    const rows = [
-        ['Bodemlaag', depths[depth]],
-        ['Ontgravingsklasse', cardValues(state.excavation, 'Ontgr' + depth)],
-        [sourceIsLocal ? 'Toepassingsklasse' : 'Toepassingsklasse (landelijk uitgangspunt)',
-            cardValues(state.application, 'Toepas' + depth)],
-        ['Ontvangende bodemkwaliteit', cardValues(state.application, 'Ontvang' + depth)],
-        ['Bodemfunctieklasse', cardValues(state.application, 'bfk')],
-        ['Bodemzone', cardValues(state.application, 'ZONE_BG') || cardValues(state.excavation, 'ZONE_BG')],
-    ];
-    const table = make('table', '', 'policy-table');
-    const body = table.createTBody();
-    for (const [label, value] of rows) {
-        const row = body.insertRow();
-        const heading = make('th', label);
-        heading.scope = 'row';
-        row.append(heading);
-        row.insertCell().textContent = value || '—';
-    }
-    container.append(table);
-    if (sourceIsLocal) {
-        container.append(make('p', 'Controleer voor toepassing de voorwaarden in het geldende omgevingsplan.'));
-    }
-}
-
-function addExcavationValues(container, state) {
-    container.append(make('h3', 'Ontgraving · nieuw beleid (2026)'));
-    if (!state.excavation) {
-        container.append(make('p', state.excavationError ? 'Ontgravingskaart kon niet worden geladen.' : 'Ontgravingsklasse laden…'));
-        return;
-    }
-    const list = make('dl', '', 'selected-layer-fields');
-    const depth = depthSelect.value;
-    addField(list, 'Bodemlaag', depths[depth]);
-    addField(list, 'Ontgravingsklasse', cardValues(state.excavation, 'Ontgr' + depth) || 'Geen klasse gevonden');
-    addField(list, 'Bodemzone', cardValues(state.excavation, 'ZONE_BG'));
-    container.append(list);
-}
-
-function renderTransition() {
-    const state = activeLocation;
-    element('location-context').hidden = !state;
-    element('location-guidance').hidden = !state?.municipality;
-    const showNew = state?.status?.state === 'plan';
-    element('origin-control').hidden = !showNew;
-    municipalityInfo.replaceChildren();
-    transitionValues.replaceChildren();
-    if (!state) return;
-
-    if (!state.municipality) {
-        const labels = {
-            loading: 'Gemeente bepalen…',
-            error: 'Gemeentegrenzen konden niet worden geladen.',
-            outside: 'Geen gemeente gevonden binnen het kaartgebied.',
-            ambiguous: 'Dit punt ligt op meerdere gemeentevlakken. Kies een punt binnen één gemeente.',
-        };
-        municipalityInfo.append(make('p', labels[state.boundaryState]));
-        return;
-    }
-    municipalityInfo.append(make('strong', state.municipality.naam));
-    if (showNew) {
-        addNewValues(transitionValues, state);
-        return;
-    }
-    if (state.status.state === 'council') addExcavationValues(transitionValues, state);
-    if (state.earlier) {
-        addEarlierValues(transitionValues, state.earlier, state.status.state === 'earlier');
+    let result;
+    if (kind === 'toepassing') {
+        result = { hits: state.application, error: state.applicationError,
+            source: state.applicationSource === 'toepassing-maatwerk'
+                ? 'Nieuw beleid (2026) · maatwerk' : 'Nieuw beleid (2026) · landelijk uitgangspunt' };
+    } else if (kind === 'ontgraving') {
+        result = { hits: state.excavation, error: state.excavationError, source: 'Nieuw beleid (2026)' };
     } else {
-        transitionValues.append(make('p', state.earlierError ? 'Eerdere kaartwaarden konden niet worden opgehaald.' : 'Eerdere kaartwaarden laden…'));
+        result = { hits: state.functionAreas, error: state.functionAreasError, source: 'Nieuw beleid (2026)' };
     }
+    return { theme, ...result };
 }
 
-async function updateApplication(state) {
-    if (state.status?.state !== 'plan') return;
-    const source = origin.value === 'inside' ? 'toepassing-maatwerk' : 'toepassing-generiek';
-    state.applicationSource = source;
-    const point = pointOf(state);
-    if (applicationRequest?.source !== source) {
-        applicationController?.abort();
-        applicationController = new AbortController();
-        const request = areaData(source, applicationController.signal);
-        const entry = { source, request };
-        applicationRequest = entry;
-        request.catch(() => {
-            if (applicationRequest === entry) applicationRequest = undefined;
-        });
+function locationPolicy(state) {
+    const table = make('table', '', 'policy-table location-policy');
+    table.setAttribute('aria-label', 'Beleid op deze locatie');
+    const header = table.createTHead().insertRow();
+    for (const label of ['Onderdeel', 'Kaartwaarde', 'Diepte en bron']) {
+        const cell = make('th', label);
+        cell.scope = 'col';
+        header.append(cell);
     }
-    const entry = applicationRequest;
-    state.application = undefined;
-    state.applicationError = false;
-    renderTransition();
-    renderLocation();
+    const body = table.createTBody();
+    for (const [kind, label] of [['toepassing', 'Toepassingseis'], ['ontgraving', 'Ontgravingsklasse'], ['functie', 'Bodemfunctieklasse']]) {
+        const { theme, hits, error, source } = pointPolicy(state, kind);
+        const depth = depthSelect.value;
+        const field = fieldForDepth(theme, depth);
+        const row = body.insertRow();
+        const title = make('th', label);
+        title.scope = 'row';
+        row.append(title);
+        const values = [...new Set(hits?.map(({ properties }) => properties[field]).filter(Boolean))];
+        row.insertCell().textContent = !field ? 'Geen afzonderlijke laag'
+            : error ? 'Bron niet geladen'
+            : !hits ? 'Laden…'
+            : values.join(' / ') || (hits.length ? 'Onbekend' : 'Geen kaartvlak');
+        const layers = theme.field ? ['Alle dieptes'] : theme.earlier
+            ? [...new Set((hits?.length ? hits : [{}]).map(hit => earlierDepthLabel(depth, hit.properties)).filter(Boolean))]
+            : [depths[depth]];
+        const info = row.insertCell();
+        if (layers.length) info.append(make('strong', layers.join(' / ')));
+        info.append(make('span', source, 'location-policy-source'));
+    }
+    return table;
+}
+
+async function loadPointPolicy(state, key, source) {
+    const request = Symbol();
+    state[key + 'Request'] = request;
+    state[key] = undefined;
+    state[key + 'Error'] = false;
+    const current = () => activeLocation === state && state[key + 'Request'] === request;
     try {
-        const [application, excavation] = await Promise.all([
-            entry.request,
-            areaData('zones'),
-        ]);
-        if (activeLocation !== state || applicationRequest !== entry) return;
-        state.application = application.index.at(point);
-        state.excavation = excavation.index.at(point);
+        const data = await areaData(source);
+        if (!current()) return;
+        state[key] = data.index.at(pointOf(state));
     } catch (error) {
-        if (activeLocation !== state || (applicationRequest && applicationRequest !== entry)) return;
+        if (!current()) return;
         console.error(error);
-        state.applicationError = true;
+        state[key + 'Error'] = true;
     }
-    renderTransition();
+    if (current()) renderLocation();
+}
+
+function updateApplication(state) {
+    if (state.status?.state !== 'plan') return;
+    state.applicationSource = origin.value === 'inside' ? 'toepassing-maatwerk' : 'toepassing-generiek';
+    loadPointPolicy(state, 'application', state.applicationSource);
     renderLocation();
 }
 
 async function locatePolicy(state) {
-    const point = pointOf(state);
     try {
         const municipalities = await areaData('gemeenten');
         if (activeLocation !== state) return;
-        const matches = municipalities.index.at(point);
-        if (matches.length !== 1) {
+        const matches = municipalities.index.at(pointOf(state));
+        if (matches.length === 1) {
+            state.municipality = matches[0].properties;
+            state.status = transitionStatus(state.municipality.code);
+        } else {
             state.boundaryState = matches.length ? 'ambiguous' : 'outside';
-            renderTransition();
-            renderLocation();
-            return;
         }
-        state.boundaryState = 'ready';
-        state.municipality = matches[0].properties;
-        state.status = transitionStatus(state.municipality.code);
-        renderTransition();
     } catch (error) {
         if (activeLocation !== state) return;
         console.error(error);
         state.boundaryState = 'error';
-        renderTransition();
-        renderLocation();
-        return;
     }
-
     renderLocation();
+    if (!state.municipality) return;
+
+    if (mapUsesNew(state.status.state, 'ontgraving')) loadPointPolicy(state, 'excavation', 'zones');
     if (state.status.state === 'plan') {
-        await updateApplication(state);
-        return;
+        loadPointPolicy(state, 'functionAreas', 'functie-nieuw');
+        updateApplication(state);
+    } else {
+        loadPointPolicy(state, 'earlier', 'functie');
     }
-    if (mapUsesNew(state.status.state, 'ontgraving')) {
-        areaData('zones').then(data => {
-            state.excavation = data.index.at(point);
-        }).catch(error => {
-            console.error(error);
-            state.excavationError = true;
-        }).finally(() => {
-            if (activeLocation === state) renderTransition();
-        });
-    }
-    try {
-        const earlier = await areaData('functie');
-        state.earlier = earlier.index.at(point);
-    } catch (error) {
-        console.error(error);
-        state.earlierError = true;
-    }
-    if (activeLocation === state) renderTransition();
 }
 
 origin.addEventListener('change', () => {
     if (activeLocation) updateApplication(activeLocation);
 });
 
-
-function renderSelectedLayer(point, application, groundClass) {
-    const section = make('section', '', 'selected-layer');
-    section.setAttribute('aria-labelledby', 'selected-layer-heading');
-    const title = make('h3', 'Geselecteerde kaartlaag', 'selected-layer-heading');
-    title.id = 'selected-layer-heading';
-    const body = make('div', '', 'selected-layer-body');
-    const name = layerSelect.selectedOptions[0].label;
-    body.append(make('p', name, 'selected-layer-name'));
-    section.append(title, body);
-    if (!policyData && !application) {
-        body.append(make('p', 'De geselecteerde beleidskaart is nog niet beschikbaar.'));
-        return section;
-    }
-
-    const { theme, matches } = application ?? policyData.at(point, activeLocation.status.state);
-    if (!matches) {
-        body.append(make('p', applicationLoadMessage(activeLocation)));
-        return section;
-    }
+function renderSelectedLayer({ theme, hits }, groundClass) {
+    if (!hits?.length) return undefined;
+    const section = make('details', '', 'result-details');
+    const kind = layerSelect.value;
+    const heading = 'Kaartdetails · ' + layerSelect.selectedOptions[0].label;
+    section.append(make('summary', heading));
+    if (hits.length > 1) section.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
     const depth = depthSelect.value;
-    const field = fieldForDepth(theme, depth);
-    if (!field) {
-        body.append(make('p', 'De beleidskaart 2015-2026 heeft hier geen afzonderlijke tussenlaag.'));
-        return section;
-    }
-    if (!matches.length) body.append(make('p', 'Geen kaartvlak gevonden in de geselecteerde beleidskaart.'));
-    if (matches.length > 1) body.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
-    for (const { properties } of matches) {
+    for (const { properties } of hits) {
         const list = make('dl', '', 'selected-layer-fields');
         addField(list, 'Bodemzone', zoneForDepth(properties, depth));
-        if (theme.depthField || theme.depthFields) {
-            addField(list, 'Bodemlaag', theme.earlier ? earlierDepthLabel(depth, properties) : depths[depth]);
-            const detail = application && !theme.earlier && activeLocation.applicationSource === 'toepassing-generiek'
-                ? 'Toepassingseis (landelijk uitgangspunt)' : theme.detail ?? 'Ontgravingsklasse';
-            addField(list, detail, properties[field]);
-            addField(list, 'Ontvangende bodemkwaliteit', properties[`Ontvang${depth}`]);
+        if (kind === 'toepassing' && theme.earlier) addField(list, 'Toepassing volgens oude kaart', properties['BKK_T' + depth]);
+        if (kind === 'toepassing') addField(list, 'Ontvangende bodemkwaliteit', properties['Ontvang' + depth]);
+        if (list.childElementCount) section.append(list);
+        if (kind === 'toepassing' && !groundClass && fieldForDepth(theme, depth)) {
+            appendApplicationGuidance(section, properties, theme, depth);
         }
-        addField(list, 'Bodemfunctieklasse', properties.bfk ?? properties.BFK);
-        if (list.childElementCount) body.append(list);
-        if (application && !groundClass) appendApplicationGuidance(body, properties, theme, depth);
-        if (theme.source === 'zones') {
+        if (kind === 'ontgraving' && theme.source === 'zones') {
             const note = excavationNotes[properties.ZONE_BG?.split('.')[0]];
-            if (note) body.append(make('p', note, 'warning'));
+            if (note) section.append(make('p', note, 'warning'));
         }
     }
-    return section;
+    return section.childElementCount > 1 ? section : undefined;
 }
 
-function applicationLoadMessage(state) {
-    return state.applicationError ? 'Toepassingseis kon niet worden geladen.'
+function selectedApplicationLoadMessage(state) {
+    return (state.applicationError || state.earlierError) ? 'Toepassingseis kon niet worden geladen.'
         : 'Toepassingseis voor de gekozen herkomst laden…';
 }
 
@@ -812,7 +710,7 @@ function renderApplicationMatch(container, { theme, matches }, state, groundClas
     section.append(body);
     container.append(section);
     if (!matches) {
-        body.append(make('p', applicationLoadMessage(state)));
+        body.append(make('p', selectedApplicationLoadMessage(state)));
         return;
     }
 
@@ -836,36 +734,53 @@ function renderApplicationMatch(container, { theme, matches }, state, groundClas
 function renderLocation() {
     const panel = element('location-content');
     const applications = element('application-details');
+    const state = activeLocation;
+    element('location-panel').hidden = !state;
+    element('location-context').hidden = !state;
+    element('location-guidance').hidden = !state?.municipality;
+    element('origin-control').hidden = state?.status?.state !== 'plan';
+    element('close-location').hidden = !state;
+    element('location-panel').querySelector('.result-toggle').hidden = !state;
     applications.replaceChildren();
-    element('close-location').hidden = !activeLocation;
-    if (!activeLocation) {
-        panel.replaceChildren(make('p', 'Klik op de kaart of zoek een locatie.'));
-        return;
-    }
-    const { latlng, name } = activeLocation;
-    const point = [latlng.lng, latlng.lat];
-    const coordinates = `${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
-    element('location-label').textContent = name ?? coordinates;
+    transitionValues.replaceChildren();
+    municipalityInfo.replaceChildren();
+    const detailsWereOpen = panel.querySelector('details')?.open;
     panel.replaceChildren();
-    if (!activeLocation.municipality) return;
-    const plan = activeLocation.status.state === 'plan';
-    if (layerSelect.value !== 'toepassing') {
-        if (!plan) panel.append(renderSelectedLayer(point));
+    if (!state) return;
+
+    const { latlng, name } = state;
+    element('location-label').textContent = name ?? latlng.lat.toFixed(5) + ', ' + latlng.lng.toFixed(5);
+    if (!state.municipality) {
+        const labels = {
+            loading: 'Gemeente bepalen…',
+            error: 'Gemeentegrenzen konden niet worden geladen.',
+            outside: 'Geen gemeente gevonden binnen het kaartgebied.',
+            ambiguous: 'Dit punt ligt op meerdere gemeentevlakken. Kies een punt binnen één gemeente.',
+        };
+        municipalityInfo.append(make('p', labels[state.boundaryState]));
         return;
     }
-
-    const application = plan
-        ? { theme: themes['toepassing-maatwerk'], matches: activeLocation.application }
-        : policyData?.at(point, activeLocation.status.state);
+    municipalityInfo.append(make('strong', state.municipality.naam));
+    const selected = pointPolicy(state, layerSelect.value);
     const groundClass = chosenApplicationClass();
-    if (groundClass && application) renderApplicationMatch(applications, application, activeLocation, groundClass);
-    if (!plan || !groundClass) panel.append(renderSelectedLayer(point, application, groundClass));
+    if (groundClass) {
+        renderApplicationMatch(applications, { theme: selected.theme, matches: selected.hits }, state, groundClass);
+    }
+    transitionValues.append(locationPolicy(state));
+    const details = renderSelectedLayer(selected, groundClass);
+    if (details) {
+        details.open = detailsWereOpen ?? (!groundClass && layerSelect.value === 'toepassing' &&
+            selected.hits?.some(({ properties }) =>
+                ['Wonen', 'Industrie'].some(quality => applicationOutcome(properties, selected.theme, depthSelect.value, quality) === 'conditions')));
+        panel.append(details);
+    }
 }
 
 function showLocation(latlng, name) {
+    expandResult(element('location-panel'));
+    element('location-content').replaceChildren();
     activeLocation = { latlng, name, boundaryState: 'loading' };
     tools?.pointSignals(latlng);
-    renderTransition();
     locatePolicy(activeLocation);
     selectedPoint.setLatLng(latlng).addTo(map);
     renderLocation();
@@ -875,7 +790,6 @@ function clearLocation() {
     activeLocation = undefined;
     tools?.pointSignals();
     selectedPoint.remove();
-    renderTransition();
     renderLocation();
 }
 element('close-location').addEventListener('click', clearLocation);
@@ -931,7 +845,7 @@ searchForm.addEventListener('submit', async event => {
 });
 
 createSignals();
-const context = { element, make, map, showLocation, clearLocation, loadData, areaData, setParcelPicking };
+const context = { element, make, map, showLocation, clearLocation, loadData, areaData, setParcelPicking, expandResult };
 tools = installTools(context);
 const sharing = installShare({
     ...context, makeBasemap, tools, signals: signalControls,
@@ -959,6 +873,7 @@ const sharing = installShare({
         updateParcelOverlay();
         transitionToggle.checked = state.transition === true;
         if (transitionToggle.checked) transitionToggle.dispatchEvent(new Event('change'));
+        updateLayerCount();
         if ([...depthSelect.options].some(option => option.value === state.depth)) depthSelect.value = state.depth;
     },
 });

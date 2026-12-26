@@ -3,7 +3,7 @@ import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from '.
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
 import { signalSources } from './references.js?v=11';
 import { archaeologyMap, attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds, rulesOnMap } from './attention.js?v=25';
-import { installTransfer } from './transfer.js?v=27';
+import { installTransfer } from './transfer.js?v=29';
 
 const maxArea = 25000000;
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
@@ -44,7 +44,7 @@ async function findParcel(point, id, signal) {
 }
 
 export function installTools(context) {
-    const { element, make, map, showLocation, clearLocation, loadData, areaData, setParcelPicking } = context;
+    const { element, make, map, showLocation, clearLocation, loadData, areaData, setParcelPicking, expandResult } = context;
     const workspace = element('map-tools');
     const areaTool = element('area-tool');
     const areaResult = element('area-results');
@@ -57,6 +57,7 @@ export function installTools(context) {
     const transferTool = element('transfer-tool');
     const clip = globalThis.polygonClipping;
     let tool;
+    let lastAreaAction = 'start-parcel';
     let pickMode;
     let area;
     let areaReportMaps;
@@ -95,6 +96,7 @@ export function installTools(context) {
         if (tool === 'area') clearArea();
         if (next === 'area') clearLocation();
         tool = next;
+        if (next) expandResult(workspace);
         setPickMode(undefined);
         sketch?.remove();
         vertices = [];
@@ -150,6 +152,7 @@ export function installTools(context) {
             return false;
         }
         clearArea();
+        expandResult(workspace);
         area = { geometry, label, id };
         if (id) map.attributionControl.addAttribution(parcelAttribution);
         areaLayer = L.geoJSON(geometry, { pane: 'work-area', interactive: false,
@@ -184,13 +187,6 @@ export function installTools(context) {
         if (!years.length) return '';
         return years.length < 4 ? ' · bronjaar ' + years.join(', ')
             : ' · bronjaren ' + years[0] + '–' + years.at(-1);
-    }
-
-    function signalHeading(container) {
-        container.replaceChildren(make('h3', 'Bodemsignalen'));
-        const list = make('ul', '', 'signal-summary');
-        container.append(list);
-        return list;
     }
 
     const featureText = count => count + (count === 1 ? ' signaal' : ' signalen');
@@ -248,23 +244,53 @@ export function installTools(context) {
         return button;
     }
 
-    async function checkSignals(list, geometry, point, runIsCurrent) {
-        const results = await Promise.all(Object.entries(signalSources).map(async ([key, source]) => {
+    function sourceResults(container, title, size) {
+        const list = make('ul', '', 'signal-summary');
+        const status = make('p', '', 'help');
+        status.setAttribute('role', 'status');
+        const checked = make('details', '', 'result-details');
+        checked.hidden = true;
+        const summary = make('summary');
+        const other = make('ul', '', 'signal-summary');
+        checked.append(summary, other);
+        container.replaceChildren(make('h3', title), status, list, checked);
+
+        let pending = size;
+        function updateStatus() {
+            status.textContent = pending > 0 ? pending + ' van ' + size + ' kaartbronnen laden…' : '';
+        }
+        updateStatus();
+        return {
+            add(row, priority, source) {
+                if (priority) list.append(row);
+                else {
+                    other.append(row);
+                    checked.hidden = false;
+                    summary.textContent = 'Gecontroleerde lagen (' + other.childElementCount + ')';
+                }
+                if (source) {
+                    pending--;
+                    updateStatus();
+                }
+            },
+        };
+    }
+
+    async function checkSignals(container, geometry, point, current) {
+        const entries = Object.entries(signalSources);
+        const view = sourceResults(container, 'Bodemsignalen', entries.length);
+        const highlights = [];
+        const results = await Promise.all(entries.map(async ([key, source]) => {
+            let hits;
             try {
                 const data = await loadData(key, [source.file]);
-                if (!runIsCurrent()) return undefined;
-                const hits = geometry ? areaSignals(data, geometry, clip)
+                if (!current()) return undefined;
+                hits = geometry ? areaSignals(data, geometry, clip)
                     : data.index.at(point, source.type === 'area' ? 0 : 15);
-                return { key, source, hits };
             } catch (error) {
-                if (!runIsCurrent()) return undefined;
+                if (!current()) return undefined;
                 console.error(error);
-                return { key, source };
             }
-        }));
-        if (!runIsCurrent()) return;
-        const highlights = [];
-        list.replaceChildren(...results.map(({ key, source, hits }) => {
             const row = make('li');
             row.append(make('strong', source.label));
             let detail = hits ? 'Geen signaal gevonden in deze bronlaag.' : 'Bronlaag kon niet worden geladen.';
@@ -273,16 +299,15 @@ export function installTools(context) {
                 detail = count + (geometry ? (source.fields ? ' met overlap in het werkvak' : ' in of op de grens van het vlak')
                     : source.type === 'area' ? ' op deze locatie' : ' binnen 15 m · dichtstbij ' + Math.round(hits[0].distance) + ' m');
                 detail += signalYears(hits);
-                if (geometry) {
-                    for (const feature of hits) highlights.push({ feature, color: source.color });
-                    row.append(showLayerButton(key, 'Toon laag'));
-                }
+                row.append(showLayerButton(key, 'Toon laag', 12));
+                if (geometry) for (const feature of hits) highlights.push({ feature, color: source.color });
             }
             row.append(make('p', detail));
             if (source.fields && hits?.length) row.append(signalRecords(source, hits));
-            return row;
+            view.add(row, !hits || hits.length > 0, true);
+            return { key, source, hits };
         }));
-        if (!geometry) return;
+        if (!geometry || !current()) return;
         hitLayer?.remove();
         hitLayer = L.featureGroup(highlights.map(({ feature, color }) => L.geoJSON(feature, {
             pane: 'work-area', interactive: false,
@@ -304,15 +329,29 @@ export function installTools(context) {
     }
 
     async function checkAttention(container, geometry, point, current) {
-        container.replaceChildren(make('h3', attentionTitle), make('p', 'Kaartbronnen laden…'));
+        const entries = Object.entries(attentionSources);
+        const view = sourceResults(container, attentionTitle, entries.length);
         const bounds = geometry ? geometryBounds(geometry) : [...point, ...point];
-        const results = await Promise.all(Object.entries(attentionSources).map(async ([key, source]) => {
+
+        const archaeology = make('li');
+        archaeology.append(
+            make('strong', 'Archeologie'),
+            make('p', 'Archeologie is een aparte controle. Bekijk op deze locatie de gemeentelijke zone en de bijbehorende regels voor oppervlakte en graafdiepte.'),
+        );
+        const archaeologyLinks = make('p');
+        archaeologyLinks.append(externalLink('Beleidskaarten Archeologie West-Friesland', archaeologyMap), ' · ',
+            externalLink('Regels op de kaart', rulesOnMap));
+        archaeology.append(archaeologyLinks);
+        view.add(archaeology, true, false);
+
+        return Promise.all(entries.map(async ([key, source]) => {
+            let hits;
+            let nearest;
+            let distanceUnavailable = false;
             try {
                 const data = await loadAttention(source, bounds);
                 if (!current()) return undefined;
-                const hits = geometry ? areaSignals(data, geometry, clip) : data.index.at(point);
-                let nearest;
-                let distanceUnavailable = false;
+                hits = geometry ? areaSignals(data, geometry, clip) : data.index.at(point);
                 if (key === 'natura2000' && !hits.length) {
                     try {
                         const nearby = await loadAttention(source, naturaBounds(bounds));
@@ -323,16 +362,11 @@ export function installTools(context) {
                         console.error(error);
                     }
                 }
-                return { key, source, hits, nearest, distanceUnavailable };
             } catch (error) {
                 if (!current()) return undefined;
                 console.error(error);
-                return { key, source };
             }
-        }));
-        if (!current()) return;
-        const list = make('ul', '', 'signal-summary');
-        for (const { key, source, hits, nearest, distanceUnavailable } of results) {
+            if (!current()) return undefined;
             const row = make('li');
             row.append(make('strong', source.label), showLayerButton(key, 'Toon kaartlaag', 12));
             let detail = !hits ? 'Bronlaag kon niet worden geladen.'
@@ -356,20 +390,9 @@ export function installTools(context) {
             links.append(externalLink(source.sourceLabel, source.url));
             if (source.reference) links.append(' · ', externalLink(source.reference.label, source.reference.url));
             row.append(links);
-            list.append(row);
-        }
-        const archaeology = make('li');
-        archaeology.append(
-            make('strong', 'Archeologie'),
-            make('p', 'Archeologie is een aparte controle. Bekijk voor het werkvak de gemeentelijke zone en de bijbehorende regels voor oppervlakte en graafdiepte.'),
-        );
-        const archaeologyLinks = make('p');
-        archaeologyLinks.append(externalLink('Beleidskaarten Archeologie West-Friesland', archaeologyMap), ' · ',
-            externalLink('Regels op de kaart', rulesOnMap));
-        archaeology.append(archaeologyLinks);
-        list.append(archaeology);
-        container.replaceChildren(make('h3', attentionTitle), list, externalLink('Regels op de kaart', rulesOnMap));
-        return results;
+            view.add(row, !hits || hits.length > 0 || nearest || distanceUnavailable, true);
+            return { key, source, hits, nearest, distanceUnavailable };
+        }));
     }
 
     function pointSignals(latlng) {
@@ -377,11 +400,9 @@ export function installTools(context) {
         pointResult.replaceChildren();
         pointAttention.replaceChildren();
         if (!latlng) return;
-        const list = signalHeading(pointResult);
-        list.append(make('li', 'Bronlagen laden…'));
         const point = coordinatesOf(latlng);
         const current = () => run === pointRun;
-        checkSignals(list, undefined, point, current);
+        checkSignals(pointResult, undefined, point, current);
         checkAttention(pointAttention, undefined, point, current);
     }
 
@@ -405,8 +426,9 @@ export function installTools(context) {
                     const theme = themes[properties.policyTheme];
                     const field = fieldForDepth(theme, depth);
                     const layerLabel = theme.earlier && field ? earlierDepthLabel(depth, properties) : title;
+                    const source = theme.source === 'functie' ? 'Beleidskaart 2015–2026' : 'Nieuw beleid (2026)';
                     const labels = [layerLabel, String(zoneForDepth(properties, depth) ?? '—'),
-                        field ? String(properties[field] || 'Onbekend') : 'Geen afzonderlijke tussenlaag'];
+                        field ? String(properties[field] || 'Onbekend') : 'Geen afzonderlijke tussenlaag', source];
                     return { feature, labels, theme, field };
                 });
                 const result = summarizeArea(values, geometry, clip);
@@ -420,13 +442,13 @@ export function installTools(context) {
                     });
                 }
                 rows.push(...result.rows.map(row => [...row.labels, squareMetres(row.area)]));
-                if (result.uncovered > 0.1) rows.push([title, '—', 'Geen kaartvlak', squareMetres(result.uncovered)]);
+                if (result.uncovered > 0.1) rows.push([title, '—', 'Geen kaartvlak', '—', squareMetres(result.uncovered)]);
                 overlap ||= result.overlap > 0.1;
             }
             classes.replaceChildren();
             const table = make('table', '', 'policy-table');
             const head = table.createTHead().insertRow();
-            for (const label of ['Bodemlaag', 'Bodemzone', 'Klasse', 'Oppervlakte']) {
+            for (const label of ['Bodemlaag', 'Bodemzone', 'Klasse', 'Bronkaart', 'Oppervlakte']) {
                 const cell = make('th', label);
                 cell.scope = 'col';
                 head.append(cell);
@@ -466,21 +488,24 @@ export function installTools(context) {
         ].map(([kind, name]) => {
             const section = make('section');
             section.dataset.reportTopic = kind;
-            section.append(make('h3', name));
+            const details = make('details', '', 'result-details');
+            const title = make('summary', name + ' · laden…');
+            details.append(title);
+            section.append(details);
             areaResult.append(section);
-            return renderAreaPolicy(section, kind, geometry, current);
+            return renderAreaPolicy(details, kind, geometry, current).then(result => {
+                if (current()) {
+                    title.textContent = result?.unavailable ? name + ' · bron niet beschikbaar' : name;
+                    if (result?.unavailable) details.open = true;
+                }
+                return result;
+            });
         });
 
         const signalPanel = make('section');
         signalPanel.dataset.reportTopic = 'signals';
         areaResult.append(signalPanel);
-        const list = signalHeading(signalPanel);
-        list.append(make('li', 'Bronlagen laden…'));
-        const signalsReady = checkSignals(list, geometry, undefined, current).catch(error => {
-            if (!current()) return;
-            console.error(error);
-            list.replaceChildren(make('li', 'De bodemsignalen konden niet worden weergegeven.'));
-        });
+        const signalsReady = checkSignals(signalPanel, geometry, undefined, current);
 
         const attention = make('section');
         attention.dataset.reportTopic = 'attention';
@@ -509,10 +534,9 @@ export function installTools(context) {
         };
     }
 
-    element('area-tools').addEventListener('click', () => setTool('area'));
     element('transfer-tools').addEventListener('click', () => setTool('transfer'));
     element('close-map-tools').addEventListener('click', () => {
-        const opener = tool === 'area' ? 'area-tools' : 'transfer-tools';
+        const opener = tool === 'area' ? lastAreaAction : 'transfer-tools';
         setTool(undefined);
         element(opener).focus();
     });
@@ -533,19 +557,35 @@ export function installTools(context) {
         areaHelp.textContent = area ? area.label + ' · ' + squareMetres(polygonArea(area.geometry)) : 'Selectie geannuleerd.';
         element(button).focus();
     });
-    element('pick-parcel').addEventListener('click', () => {
+    function startParcelPick() {
+        setTool('area');
+        expandResult(workspace);
         parcelRequest?.abort();
         sketch?.remove();
         vertices = [];
         setPickMode('parcel');
         areaHelp.textContent = 'Klik binnen het gewenste kadastrale perceel. De perceelgrenzen zijn indicatief.';
-    });
-    element('draw-area').addEventListener('click', () => {
+    }
+
+    function startDrawing() {
+        setTool('area');
+        expandResult(workspace);
         parcelRequest?.abort();
         vertices = [];
         setPickMode('draw');
         activeSketch();
         areaHelp.textContent = 'Klik langs de grens van het werkvak en kies daarna Tekenwerk afronden.';
+    }
+
+    element('pick-parcel').addEventListener('click', startParcelPick);
+    element('draw-area').addEventListener('click', startDrawing);
+    element('start-parcel').addEventListener('click', () => {
+        lastAreaAction = 'start-parcel';
+        startParcelPick();
+    });
+    element('start-draw').addEventListener('click', () => {
+        lastAreaAction = 'start-draw';
+        startDrawing();
     });
     element('undo-vertex').addEventListener('click', () => {
         vertices.pop();
@@ -621,7 +661,6 @@ export function installTools(context) {
 
     return {
         selectPoint, pointSignals, getAreaLink, restoreArea, getAreaReport,
-        getPrintSections: () => [!areaTool.hidden && area ? areaResult : null, !transferTool.hidden ? element('transfer-results') : null],
-        get areaLabel() { return area && areaHelp.textContent; },
+        getTransferPrintSection: () => transferTool.hidden ? null : element('transfer-results'),
     };
 }
