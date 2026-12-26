@@ -11,7 +11,7 @@
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=27"></script>
+    <script type="module" src="js/viewer.js?v=28"></script>
 </head>
 <body>
     <header class="app-header">
@@ -145,13 +145,14 @@
                 </div>
                 <section id="area-tool" hidden>
                     <div class="tool-buttons">
-                        <button id="pick-parcel" type="button" aria-pressed="false">Kies perceel op kaart</button>
+                        <button id="pick-parcel" type="button" aria-pressed="false">PDOK-perceel kiezen</button>
                         <button id="draw-area" type="button" aria-pressed="false">Teken werkvak</button>
                         <button id="undo-vertex" type="button" hidden>Laatste punt weg</button>
                         <button id="finish-area" type="button" hidden>Tekenwerk afronden</button>
+                        <button id="cancel-area-pick" type="button" hidden>Annuleren</button>
                         <button id="clear-area" type="button" hidden>Vlak wissen</button>
                     </div>
-                    <p id="area-help" class="help">Zoek op perceelnummer, kies een perceel op de kaart of teken je werkvak.</p>
+                    <p id="area-help" class="help" role="status">Zoek op perceelnummer, kies een perceel op de kaart of teken je werkvak.</p>
                     <div class="tool-buttons" id="area-print-actions" hidden>
                         <button id="area-print" type="button" disabled>Resultaten afdrukken / opslaan als pdf</button>
                     </div>

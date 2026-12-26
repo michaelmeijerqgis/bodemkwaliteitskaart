@@ -6,8 +6,8 @@ import { applicationOutcome, applicationOutcomes } from './application-filter.js
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, loadAttention } from './attention.js?v=25';
-import { installTools } from './location-tools.js?v=27';
-import { installShare } from './share.js?v=27';
+import { installTools } from './location-tools.js?v=28';
+import { installShare } from './share.js?v=28';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -82,6 +82,7 @@ const parcelOverlay = L.tileLayer.wms('https://service.pdok.nl/kadaster/brk-kada
     attribution: 'Kadastrale kaart © Kadaster / PDOK',
 });
 let parcelTileLoaded = false;
+let pickingParcel = false;
 parcelOverlay.on('loading', () => { parcelTileLoaded = false; });
 parcelOverlay.on('tileload', () => {
     parcelTileLoaded = true;
@@ -94,13 +95,20 @@ parcelOverlay.on('load', () => {
 });
 
 function updateParcelOverlay() {
-    if (!parcelToggle.checked || map.getZoom() < parcelMinZoom) {
+    const visible = parcelToggle.checked || pickingParcel;
+    if (!visible || map.getZoom() < parcelMinZoom) {
         parcelOverlay.remove();
-        parcelStatus.textContent = parcelToggle.checked ? 'Zoom verder in om de perceelgrenzen te zien.' : '';
+        parcelStatus.textContent = visible ? 'Zoom verder in om de perceelgrenzen te zien.' : '';
         return;
     }
     parcelStatus.textContent = '';
     if (!map.hasLayer(parcelOverlay)) parcelOverlay.addTo(map);
+}
+
+function setParcelPicking(active) {
+    pickingParcel = active;
+    if (active && map.getZoom() < parcelMinZoom) map.setZoom(parcelMinZoom, { animate: false });
+    updateParcelOverlay();
 }
 
 parcelToggle.addEventListener('change', updateParcelOverlay);
@@ -923,7 +931,7 @@ searchForm.addEventListener('submit', async event => {
 });
 
 createSignals();
-const context = { element, make, map, showLocation, clearLocation, loadData, areaData };
+const context = { element, make, map, showLocation, clearLocation, loadData, areaData, setParcelPicking };
 tools = installTools(context);
 const sharing = installShare({
     ...context, makeBasemap, tools, signals: signalControls,

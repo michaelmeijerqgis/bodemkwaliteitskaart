@@ -24,26 +24,27 @@ export function validPoint(point) {
 
 function shapeLabel(feature) {
     const p = feature.properties ?? {};
-    return [p.kadastrale_gemeente_waarde, p.sectie, p.perceelnummer].filter(Boolean).join(' ') || 'Kadastraal perceel';
+    return [p.kadastrale_gemeente_waarde || p.akr_kadastrale_gemeente_code_waarde, p.sectie, p.perceelnummer]
+        .filter(value => value != null && value !== '').join(' ') || 'Kadastraal perceel';
 }
 
 async function findParcel(point, id, signal) {
     const url = new URL(id ? parcelApi + '/' + encodeURIComponent(id) : parcelApi);
     if (!id) {
         const [x, y] = point;
-        url.searchParams.set('bbox', [x - 0.00001, y - 0.00001, x + 0.00001, y + 0.00001].join(','));
-        url.searchParams.set('limit', '30');
+        const margin = 0.00004;
+        url.searchParams.set('bbox', [x - margin, y - margin, x + margin, y + margin].join(','));
+        url.searchParams.set('limit', '100');
     }
     const response = await fetch(url, { headers: { Accept: 'application/geo+json' }, signal });
     if (!response.ok) throw new Error('PDOK ' + response.status);
     const result = await response.json();
     const features = (id ? [result] : result.features).filter(feature => isPolygon(feature.geometry));
-    const exact = id ? features : features.filter(feature => containsPoint(feature.geometry, point));
-    return exact.length === 1 ? exact[0] : undefined;
+    return id ? features : features.filter(feature => containsPoint(feature.geometry, point));
 }
 
 export function installTools(context) {
-    const { element, make, map, showLocation, clearLocation, loadData, areaData } = context;
+    const { element, make, map, showLocation, clearLocation, loadData, areaData, setParcelPicking } = context;
     const workspace = element('map-tools');
     const areaTool = element('area-tool');
     const areaResult = element('area-results');
@@ -72,7 +73,11 @@ export function installTools(context) {
     const transfer = installTransfer(context, setPickMode);
 
     function setPickMode(mode) {
+        const wasPickingParcel = pickMode === 'parcel';
         pickMode = mode;
+        if (wasPickingParcel && mode !== 'parcel') parcelRequest?.abort();
+        if (wasPickingParcel !== (mode === 'parcel')) setParcelPicking(mode === 'parcel');
+        element('cancel-area-pick').hidden = mode !== 'parcel' && mode !== 'draw';
         map.getContainer().classList.toggle('map-pick', Boolean(mode));
         const actions = {
             'pick-parcel': 'parcel', 'draw-area': 'draw',
@@ -106,17 +111,20 @@ export function installTools(context) {
         const controller = new AbortController();
         parcelRequest = controller;
         areaHelp.textContent = 'Perceelgrens ophalen bij PDOK…';
-        return findParcel(coordinatesOf(latlng), id, controller.signal).then(feature => {
+        return findParcel(coordinatesOf(latlng), id, controller.signal).then(matches => {
             if (controller.signal.aborted) return;
-            if (!feature) {
-                areaHelp.textContent = 'Hier is geen eenduidig perceel gevonden. Klik binnen het perceel of teken een werkvak.';
+            if (matches.length !== 1) {
+                areaHelp.textContent = matches.length > 1
+                    ? 'Hier raken meerdere percelen elkaar. Klik duidelijk binnen één perceel.'
+                    : 'Geen perceel gevonden. Klik binnen een zichtbaar perceel.';
                 return;
             }
-            setArea(feature.geometry, shapeLabel(feature), feature.id);
+            const [feature] = matches;
+            if (setArea(feature.geometry, shapeLabel(feature), feature.id)) setPickMode(undefined);
         }).catch(error => {
             if (controller.signal.aborted) return;
             console.error(error);
-            areaHelp.textContent = 'De perceelgrens is niet beschikbaar. Je kunt het werkvak zelf tekenen.';
+            areaHelp.textContent = 'Perceelgrens niet opgehaald bij PDOK. Probeer opnieuw of teken een werkvak.';
         });
     }
 
@@ -139,7 +147,7 @@ export function installTools(context) {
         if (!validPoint([west, south]) || !validPoint([east, north]) ||
             east - west > 0.2 || north - south > 0.13 || polygonArea(geometry) > maxArea) {
             areaHelp.textContent = 'Kies een kleiner vlak binnen de regio. De maximale oppervlakte is 25 km².';
-            return;
+            return false;
         }
         clearArea();
         area = { geometry, label, id };
@@ -151,6 +159,7 @@ export function installTools(context) {
         element('clear-area').hidden = false;
         printActions.hidden = false;
         updateArea();
+        return true;
     }
 
     function clearArea() {
@@ -507,15 +516,29 @@ export function installTools(context) {
         setTool(undefined);
         element(opener).focus();
     });
-    element('clear-area').addEventListener('click', () => {
+    function cancelAreaPick() {
         parcelRequest?.abort();
+        setPickMode(undefined);
+        sketch?.remove();
+        vertices = [];
+    }
+
+    element('clear-area').addEventListener('click', () => {
+        cancelAreaPick();
         clearArea();
     });
+    element('cancel-area-pick').addEventListener('click', () => {
+        const button = pickMode === 'parcel' ? 'pick-parcel' : 'draw-area';
+        cancelAreaPick();
+        areaHelp.textContent = area ? area.label + ' · ' + squareMetres(polygonArea(area.geometry)) : 'Selectie geannuleerd.';
+        element(button).focus();
+    });
     element('pick-parcel').addEventListener('click', () => {
+        parcelRequest?.abort();
         sketch?.remove();
         vertices = [];
         setPickMode('parcel');
-        areaHelp.textContent = 'Klik binnen de grenzen van het gewenste perceel.';
+        areaHelp.textContent = 'Klik binnen het gewenste kadastrale perceel. De perceelgrenzen zijn indicatief.';
     });
     element('draw-area').addEventListener('click', () => {
         parcelRequest?.abort();
@@ -559,9 +582,7 @@ export function installTools(context) {
         }
         if (pickMode === 'parcel' || type === 'perceel') {
             setTool('area');
-            setPickMode(undefined);
-            sketch?.remove();
-            vertices = [];
+            if (pickMode !== 'parcel') cancelAreaPick();
             requestParcel(latlng);
             return;
         }
