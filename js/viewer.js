@@ -17,6 +17,9 @@ function make(tag, value, className) {
     return node;
 }
 
+const helpDialog = element('help-dialog');
+element('open-help').addEventListener('click', () => helpDialog.showModal());
+
 const map = L.map('map', { preferCanvas: true, maxZoom: 20, minZoom: 6, zoomSnap: 0.25 }).fitBounds(regionBounds);
 map.createPane('policy').style.zIndex = 410;
 map.createPane('transition').style.zIndex = 415;

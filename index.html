@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=30">
+    <link rel="stylesheet" href="css/viewer.css?v=31">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=30"></script>
+    <script type="module" src="js/viewer.js?v=31"></script>
 </head>
 <body>
     <header class="app-header">
@@ -26,8 +26,30 @@
             <a href="https://www.odnhn.nl/informatie-over/bodem/bodeminformatie-zakelijk/verplaatsen-of-hergebruiken-van-grond-en-bouwstoffen/" target="_blank" rel="noopener">Nota’s en kaarten</a>
             <a href="https://odnhn.nazca4u.nl/Rapportage/LogIn.aspx?ReturnUrl=%2frapportage" target="_blank" rel="noopener">Bodemloket</a>
             <a href="https://omgevingswet.overheid.nl/" target="_blank" rel="noopener">Omgevingsloket</a>
+            <button type="button" class="help-button" id="open-help" aria-haspopup="dialog" aria-controls="help-dialog">Help &amp; Uitleg</button>
         </nav>
     </header>
+
+    <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+        <div class="help-dialog-header">
+            <h2 id="help-title">Help &amp; Uitleg</h2>
+            <form method="dialog">
+                <button type="submit" autofocus>Sluiten</button>
+            </form>
+        </div>
+        <p>Gebruik de bodemkwaliteitsviewer om een locatie te bekijken of grondverzet voor te bereiden.</p>
+        <dl>
+            <dt>Locatie opzoeken</dt>
+            <dd>Zoek op adres, postcode, plaats of perceel. Klik op de kaart voor de toepassingseis, de verwachte ontgravingsklasse en de bodemfunctieklasse. Kies de bodemlaag die bij je werkzaamheden past.</dd>
+            <dt>De beleidskaart lezen</dt>
+            <dd><strong>Toepassing</strong> toont welke kwaliteit de kaart vraagt op de bestemming. <strong>Ontgraving</strong> toont welke kwaliteit je bij het graven kunt verwachten. De viewer kiest per gemeente automatisch de bronkaart. Bij de locatie staat welke bron en diepte zijn gebruikt.</dd>
+            <dt>Een perceel of werkvak controleren</dt>
+            <dd>Kies <strong>PDOK-perceel kiezen</strong> of <strong>Teken werkvak</strong>. De locatiecheck vat de kaartlagen samen voor het hele vlak. Onder <strong>Kaartlagen</strong> kun je bodemsignalen en aandachtsgebieden ook zelf aanzetten. Het locatierapport kun je opslaan als PDF.</dd>
+            <dt>Grondverzet voorbereiden</dt>
+            <dd>Open de <strong>Grondverzetcheck</strong> en kies herkomst en bestemming. Selecteer de bodemlagen en vergelijk de verwachte of aangetoonde partijklasse met de toepassingseis. Bekijk de controlepunten per locatie en sla de resultaten desgewenst op als PDF.</dd>
+        </dl>
+        <p class="help-dialog-note">Gebruik de uitkomsten als eerste indicatie. Controleer vóór uitvoering de voorwaarden voor de locatie en welk bewijsmiddel je voor de partij kunt gebruiken.</p>
+    </dialog>
 
     <main id="viewer">
         <aside class="controls" aria-label="Kaartinstellingen">
