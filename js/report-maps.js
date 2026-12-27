@@ -162,13 +162,17 @@ export function buildReportMaps(make, report) {
     return { cards, overview };
 }
 
-export async function renderReportMap(map, card, report, backdrop) {
+export function renderReportMap(map, card, report, backdrop) {
     if (card.draw) card.draw(map);
     const style = { color: boundary, weight: 2.5, fillColor: boundary, fillOpacity: 0.13 };
     const outline = L.geoJSON(report.geometry, { interactive: false, style: { ...style, fill: !card.draw } }).addTo(map);
     map.fitBounds(outline.getBounds(), { padding: [24, 24], maxZoom: 19, animate: false });
     L.control.scale({ imperial: false }).addTo(map);
     if (report.parcel) map.attributionControl.addAttribution('Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)');
+    return waitForBackdrop(map, backdrop);
+}
+
+export async function waitForBackdrop(map, backdrop) {
     let tilesLoaded = false;
     await new Promise(resolve => {
         const timeout = setTimeout(resolve, 4000);

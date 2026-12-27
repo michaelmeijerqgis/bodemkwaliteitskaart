@@ -208,9 +208,33 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
     margin-top: 7px;
     font-size: 0.84rem;
 }
-.transfer-fields select { font-size: 0.8rem; }
+.transfer-fields :is(select, input) { font-size: 0.8rem; }
+.transfer-actions { margin-top: 9px; }
+.transfer-summary {
+    --transfer-accent: var(--line);
+    margin-top: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--transfer-accent);
+    border-inline-start-width: 4px;
+    border-radius: 6px;
+    background: var(--surface);
+}
+.transfer-summary[data-outcome="match"] { --transfer-accent: #1d7651; background: #edf7f0; }
+.transfer-summary[data-outcome="conditions"] { --transfer-accent: #87530c; background: #fff6e5; }
+.transfer-summary[data-outcome="stricter"] { --transfer-accent: #a53d3d; background: #fcf0ef; }
+.transfer-summary h3, .transfer-follow-up h3 { margin: 0 0 5px; }
+.transfer-summary .selected-layer-fields { margin-bottom: 0; }
+.transfer-follow-up { margin-top: 12px; }
+.transfer-check-list { margin: 0; padding-inline-start: 20px; }
+.transfer-check-list li + li { margin-top: 4px; }
+.transfer-location[data-role="source"] { border-top-color: #82368b; }
+.transfer-location[data-role="destination"] { border-top-color: #006847; }
 .transfer-location { border-top: 1px solid var(--line); margin-top: 9px; }
 .transfer-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
+.transfer-report-maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5mm; margin: 4mm 0; break-inside: avoid; }
+.transfer-report-maps figure { margin: 0; }
+.transfer-report-maps figcaption { margin-bottom: 1mm; font-weight: 650; }
+.transfer-report-map { height: 57mm; border: 1px solid var(--line); background: #e5ebe8; }
 .transfer-steps { display: flex; flex-wrap: wrap; gap: 5px 16px; padding-left: 18px; margin: 8px 0; }
 .transfer-steps li { padding-right: 5px; color: var(--muted); }
 .transfer-steps [aria-current="step"] { color: var(--brand-purple); font-weight: 700; }

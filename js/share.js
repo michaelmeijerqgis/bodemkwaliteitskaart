@@ -1,5 +1,6 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=29';
-import { buildReportMaps, renderReportMap } from './report-maps.js?v=29';
+import { coordinatesOf, validPoint } from './location-tools.js?v=30';
+import { buildReportMaps, renderReportMap, waitForBackdrop } from './report-maps.js?v=30';
+import { transferRoles } from './transfer.js?v=30';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -26,6 +27,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
     const areaSheet = element('area-print-sheet');
     const areaPrintStatus = element('area-print-status');
     const areaMaps = [];
+    const transferPrintStatus = element('transfer-print-status');
 
     function snapshot() {
         const { active, ...options } = settings();
@@ -77,12 +79,9 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         }
         const visible = signals.filter(signal => signal.checkbox.checked).map(signal => signal.source.label);
         if (visible.length) printDetails.append(make('p', 'Aangevinkte bodemsignalen en aandachtsgebieden · ' + visible.join(', ')));
-        const transfer = tools.getTransferPrintSection();
+        const transfer = tools.getTransferReport();
         if (transfer) {
-            const copy = transfer.cloneNode(true);
-            copy.removeAttribute('id');
-            for (const button of copy.querySelectorAll('button')) button.remove();
-            printDetails.append(copy);
+            printDetails.append(make('h3', 'Grondverzetcheck'), transfer.results);
         } else if (active) {
             for (const id of ['municipality-info', 'application-details', 'transition-values', 'location-content', 'point-signals', 'point-attention', 'location-guidance']) {
                 const item = element(id);
@@ -103,6 +102,7 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         areaSheet.hidden = true;
         areaSheet.replaceChildren();
         areaPrintStatus.textContent = '';
+        transferPrintStatus.textContent = '';
     }
 
     function reportSummary(report) {
@@ -149,32 +149,17 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         return section;
     }
 
-    async function printArea() {
-        if (areaMaps.length) return;
-        const report = tools.getAreaReport();
-        if (!report) return;
-
+    async function showReport(status, notesAfter, setups) {
+        areaSheet.hidden = false;
+        status.textContent = 'Kaartblad voorbereiden…';
         try {
-            const { cards, overview } = buildReportMaps(make, report);
-            const summary = reportSummary(report);
-            const results = make('section', '', 'area-report-results');
-            results.append(make('h2', 'Resultaten per kaartlaag'), report.results);
-            areaSheet.replaceChildren(
-                make('h2', 'Perceel- en locatiecheck'),
-                make('p', report.title + ' · ' + report.surface),
-                make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date())),
-                overview, summary, results,
-            );
-            areaSheet.hidden = false;
-            areaPrintStatus.textContent = 'Kaartblad voorbereiden…';
-
-            const loaded = await Promise.all(cards.map(card => {
-                const areaMap = L.map(card.frame, { preferCanvas: true, zoomControl: false, zoomSnap: 0.25, fadeAnimation: false });
-                areaMaps.push(areaMap);
-                return renderReportMap(areaMap, card, report, makeBasemap('grijs'));
+            const loaded = await Promise.all(setups.map(({ frame, draw }) => {
+                const reportMap = L.map(frame, { preferCanvas: true, zoomControl: false, zoomSnap: 0.25, fadeAnimation: false });
+                areaMaps.push(reportMap);
+                return draw(reportMap);
             }));
             if (loaded.some(ready => !ready)) {
-                areaSheet.children[2].after(make('p', 'De grijze topografie is op een of meer kaarten niet geladen.'));
+                notesAfter.after(make('p', 'De grijze topografie is op een of meer kaarten niet geladen.'));
             }
             await new Promise(resolve => {
                 const timeout = setTimeout(resolve, 150);
@@ -190,11 +175,63 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
             console.error(error);
             window.removeEventListener('afterprint', closeAreaSheet);
             closeAreaSheet();
-            areaPrintStatus.textContent = 'Het kaartblad kon niet worden voorbereid.';
+            status.textContent = 'Het kaartblad kon niet worden voorbereid.';
         }
     }
 
+    function printArea() {
+        if (areaMaps.length) return;
+        const report = tools.getAreaReport();
+        if (!report) return;
+
+        const { cards, overview } = buildReportMaps(make, report);
+        const summary = reportSummary(report);
+        const results = make('section', '', 'area-report-results');
+        const date = make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date()));
+        results.append(make('h2', 'Resultaten per kaartlaag'), report.results);
+        areaSheet.replaceChildren(make('h2', 'Perceel- en locatiecheck'),
+            make('p', report.title + ' · ' + report.surface), date, overview, summary, results);
+
+        showReport(areaPrintStatus, date, cards.map(card => ({
+            frame: card.frame,
+            draw: reportMap => renderReportMap(reportMap, card, report, makeBasemap('grijs')),
+        })));
+    }
+
+    function printTransfer() {
+        if (areaMaps.length) return;
+        const report = tools.getTransferReport();
+        if (!report) return;
+        const date = make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date()));
+        const maps = make('div', '', 'transfer-report-maps');
+        const setups = Object.entries(transferRoles).map(([role, { label, color }]) => {
+            const figure = make('figure');
+            const frame = make('div', '', 'transfer-report-map');
+            frame.setAttribute('role', 'img');
+            frame.setAttribute('aria-label', 'Kaart ' + label.toLowerCase());
+            const point = report.points[role];
+            const [lng, lat] = coordinatesOf(point);
+            figure.append(make('figcaption', label + ' · ' + lat.toFixed(5) + ', ' + lng.toFixed(5)), frame);
+            maps.append(figure);
+            return {
+                frame,
+                draw(reportMap) {
+                    reportMap.setView(point, 16);
+                    L.circleMarker(point, {
+                        color: '#fff', weight: 2, radius: 8, fillColor: color, fillOpacity: 1, interactive: false,
+                    }).addTo(reportMap);
+                    L.control.scale({ imperial: false }).addTo(reportMap);
+                    return waitForBackdrop(reportMap, makeBasemap('grijs'));
+                },
+            };
+        });
+        const conclusion = report.results.querySelector('.transfer-summary');
+        areaSheet.replaceChildren(make('h2', 'Grondverzetcheck'), date, conclusion, maps, report.results);
+        showReport(transferPrintStatus, date, setups);
+    }
+
     element('area-print').addEventListener('click', printArea);
+    element('transfer-print').addEventListener('click', printTransfer);
     element('share-view').addEventListener('click', copy);
     element('print-map').addEventListener('click', print);
 

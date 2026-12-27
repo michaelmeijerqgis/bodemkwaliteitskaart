@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=29">
+    <link rel="stylesheet" href="css/viewer.css?v=30">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=29"></script>
+    <script type="module" src="js/viewer.js?v=30"></script>
 </head>
 <body>
     <header class="app-header">
@@ -163,37 +163,50 @@
                             <button id="pick-destination" type="button" aria-pressed="false">Kies bestemming</button>
                             <button id="clear-transfer" type="button" hidden>Locaties wissen</button>
                         </div>
+                        <p class="help">Indicatie voor het regulier toepassen van grond op de landbodem.</p>
                         <p id="transfer-help" class="help" role="status">Wijs herkomst en bestemming aan of gebruik de zoekbalk.</p>
-                        <div id="transfer-fields" class="transfer-fields" hidden>
-                            <label for="transfer-new-depth">Bodemlaag nieuw beleid
-                                <select id="transfer-new-depth">
-                                    <option value="BG">Bovengrond (0–0,5 m-mv)</option>
-                                    <option value="TL">Tussenlaag (0,5–1,0 m-mv)</option>
-                                    <option value="OG">Ondergrond (1,0–2,0 m-mv)</option>
-                                </select>
-                            </label>
-                            <label for="transfer-old-depth">Bodemlaag beleidskaart 2015-2026
-                                <select id="transfer-old-depth">
-                                    <option value="BG">Bovengrond (0–0,5 m-mv)</option>
-                                    <option value="OG">Ondergrond (0,5–2,0 of 1,0–2,0 m-mv)</option>
-                                </select>
-                            </label>
-                            <label for="transfer-origin">Herkomst van de grond
-                                <select id="transfer-origin">
-                                    <option value="unknown">Nog te bepalen</option>
-                                    <option value="inside">Binnen het aangewezen bodembeheergebied</option>
-                                    <option value="outside">Buiten het aangewezen bodembeheergebied</option>
-                                </select>
-                            </label>
-                            <label for="transfer-use">Gebruik van de bestemming
-                                <select id="transfer-use">
-                                    <option value="unknown">Nog te bepalen</option>
-                                    <option value="regular">Overig gebruik</option>
-                                    <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
-                                </select>
-                            </label>
+                        <div id="transfer-fields" hidden>
+                            <div class="transfer-fields">
+                                <label for="transfer-source-depth">Bodemlaag bij ontgraven
+                                    <select id="transfer-source-depth"></select>
+                                </label>
+                                <label for="transfer-destination-depth">Bodemlaag bij toepassen
+                                    <select id="transfer-destination-depth"></select>
+                                </label>
+                                <label for="transfer-quality">Kwaliteitsklasse van de partij
+                                    <select id="transfer-quality">
+                                        <option value="map">Verwachte klasse uit de ontgravingskaart</option>
+                                        <option value="Landbouw/natuur">Landbouw/natuur (aangetoond)</option>
+                                        <option value="Wonen">Wonen (aangetoond)</option>
+                                        <option value="Industrie">Industrie (aangetoond)</option>
+                                        <option value="unknown">Andere klasse of onbekend</option>
+                                    </select>
+                                </label>
+                                <label for="transfer-origin">Herkomst ten opzichte van bestemming
+                                    <select id="transfer-origin">
+                                        <option value="unknown">Nog te bepalen</option>
+                                        <option value="inside">Binnen het aangewezen bodembeheergebied</option>
+                                        <option value="outside">Buiten het aangewezen bodembeheergebied</option>
+                                    </select>
+                                </label>
+                                <label for="transfer-use">Gebruik van de bestemming
+                                    <select id="transfer-use">
+                                        <option value="unknown">Nog te bepalen</option>
+                                        <option value="regular">Overig gebruik</option>
+                                        <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
+                                    </select>
+                                </label>
+                                <label for="transfer-volume">Hoeveelheid grond (m³, optioneel)
+                                    <input id="transfer-volume" type="number" min="0" step="any" inputmode="decimal">
+                                </label>
+                            </div>
+                            <div class="tool-buttons transfer-actions">
+                                <button id="transfer-fit" type="button">Toon beide locaties</button>
+                                <button id="transfer-print" type="button" disabled>Grondverzetrapport afdrukken / opslaan als PDF</button>
+                            </div>
+                            <p id="transfer-print-status" class="status" role="status"></p>
                         </div>
-                        <div id="transfer-results" aria-live="polite"></div>
+                        <div id="transfer-results"></div>
                     </section>
                 </div>
             </div>

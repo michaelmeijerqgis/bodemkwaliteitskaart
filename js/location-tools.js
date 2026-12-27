@@ -3,7 +3,7 @@ import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from '.
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
 import { signalSources } from './references.js?v=11';
 import { archaeologyMap, attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds, rulesOnMap } from './attention.js?v=25';
-import { installTransfer } from './transfer.js?v=29';
+import { installTransfer } from './transfer.js?v=30';
 
 const maxArea = 25000000;
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
@@ -71,7 +71,7 @@ export function installTools(context) {
 
 
     map.createPane('work-area').style.zIndex = 430;
-    const transfer = installTransfer(context, setPickMode);
+    const transfer = installTransfer(context, { setPickMode, checkSignals, checkAttention });
 
     function setPickMode(mode) {
         const wasPickingParcel = pickMode === 'parcel';
@@ -94,7 +94,8 @@ export function installTools(context) {
     function setTool(next) {
         if (tool === next) return;
         if (tool === 'area') clearArea();
-        if (next === 'area') clearLocation();
+        if (next) clearLocation();
+        transfer.setActive(next === 'transfer');
         tool = next;
         if (next) expandResult(workspace);
         setPickMode(undefined);
@@ -248,7 +249,7 @@ export function installTools(context) {
         const list = make('ul', '', 'signal-summary');
         const status = make('p', '', 'help');
         status.setAttribute('role', 'status');
-        const checked = make('details', '', 'result-details');
+        const checked = make('details', '', 'result-details checked-sources');
         checked.hidden = true;
         const summary = make('summary');
         const other = make('ul', '', 'signal-summary');
@@ -307,7 +308,8 @@ export function installTools(context) {
             view.add(row, !hits || hits.length > 0, true);
             return { key, source, hits };
         }));
-        if (!geometry || !current()) return;
+        if (!current()) return;
+        if (!geometry) return results;
         hitLayer?.remove();
         hitLayer = L.featureGroup(highlights.map(({ feature, color }) => L.geoJSON(feature, {
             pane: 'work-area', interactive: false,
@@ -517,21 +519,37 @@ export function installTools(context) {
         printButton.disabled = false;
     }
 
-    function getAreaReport() {
-        if (!area || printButton.disabled) return undefined;
-        const results = areaResult.cloneNode(true);
+    function copyReportResults(source) {
+        const results = source.cloneNode(true);
         results.removeAttribute('id');
         results.removeAttribute('aria-live');
         for (const button of results.querySelectorAll('button')) button.remove();
-        const original = [...areaResult.querySelectorAll('details')];
+        const original = [...source.querySelectorAll('details')];
         for (const [index, detail] of [...results.querySelectorAll('details')].entries()) {
             if (detail.childElementCount === 1) recordDetails.get(original[index])?.(detail);
             detail.open = true;
         }
+        return results;
+    }
+
+    function getAreaReport() {
+        if (!area || printButton.disabled) return undefined;
         return {
             geometry: area.geometry, title: area.label, surface: squareMetres(polygonArea(area.geometry)),
-            parcel: Boolean(area.id), results, maps: areaReportMaps,
+            parcel: Boolean(area.id), results: copyReportResults(areaResult), maps: areaReportMaps,
         };
+    }
+
+    function getTransferReport() {
+        const report = transfer.getReport();
+        if (!report) return undefined;
+        const results = copyReportResults(report.results);
+        for (const sources of results.querySelectorAll('.checked-sources:not([hidden])')) {
+            const names = [...sources.querySelectorAll('li > strong')].map(item => item.textContent);
+            const summary = make('p', 'Zonder treffer · ' + names.join(', '), 'help');
+            sources.replaceWith(summary);
+        }
+        return { ...report, results };
     }
 
     element('transfer-tools').addEventListener('click', () => setTool('transfer'));
@@ -610,6 +628,7 @@ export function installTools(context) {
             setPickMode(undefined);
             return;
         }
+        if (tool === 'transfer') return;
         if (pickMode === 'draw' && !type) {
             const point = coordinatesOf(latlng);
             if (vertices.length >= 120) {
@@ -661,6 +680,6 @@ export function installTools(context) {
 
     return {
         selectPoint, pointSignals, getAreaLink, restoreArea, getAreaReport,
-        getTransferPrintSection: () => transferTool.hidden ? null : element('transfer-results'),
+        getTransferReport,
     };
 }

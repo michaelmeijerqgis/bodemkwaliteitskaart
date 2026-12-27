@@ -6,8 +6,8 @@ import { applicationOutcome, applicationOutcomes } from './application-filter.js
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, loadAttention } from './attention.js?v=25';
-import { installTools } from './location-tools.js?v=29';
-import { installShare } from './share.js?v=29';
+import { installTools } from './location-tools.js?v=30';
+import { installShare } from './share.js?v=30';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
