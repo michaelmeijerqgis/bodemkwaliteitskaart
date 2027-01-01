@@ -119,7 +119,7 @@ export function loadAttention(source, bounds) {
     return cache.get(key);
 }
 
-export const naturaDistanceLimit = 10000;
+export const naturaDistanceLimit = 200;
 function distanceScales(lat) {
     return [111320, 111320 * Math.cos(lat * Math.PI / 180)];
 }

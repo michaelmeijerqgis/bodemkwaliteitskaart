@@ -1,4 +1,4 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=32';
+import { coordinatesOf, validPoint } from './location-tools.js?v=33';
 import { buildReportMaps, renderReportMap, waitForBackdrop } from './report-maps.js?v=30';
 import { transferRoles } from './transfer.js?v=30';
 

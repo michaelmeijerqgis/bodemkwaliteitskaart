@@ -2,7 +2,7 @@ import { areaCoverage, areaSignals, containsPoint, geometryBounds, isPolygon, po
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
 import { signalSources } from './references.js?v=11';
-import { attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds } from './attention.js?v=32';
+import { attentionSources, attentionTitle, loadAttention, naturaDistanceLimit, nearestNatura, naturaBounds } from './attention.js?v=33';
 import { installTransfer } from './transfer.js?v=30';
 
 const maxArea = 25000000;
@@ -385,12 +385,11 @@ export function installTools(context) {
                 detail = geometry ? 'Overlap met het werkvak' : 'Op deze locatie';
                 if (names.length) detail += ' · ' + names.join(', ');
             } else if (nearest) {
-                detail += '. ' + 'Dichtstbijzijnde gebied' + (nearest.name ? ' · ' + nearest.name : '') +
-                    ' · circa ' + (nearest.distance < 1000 ? Math.round(nearest.distance) + ' m'
-                        : formatDepth.format(Math.round(nearest.distance / 100) / 10) + ' km') + '.';
+                detail = (nearest.name || 'Dichtstbijzijnde Natura 2000-gebied') +
+                    ' · circa ' + Math.round(nearest.distance) + ' m van ' + (geometry ? 'het werkvak' : 'de locatie') + '.';
             } else if (key === 'natura2000' && hits) {
-                detail += '. ' + (distanceUnavailable
-                    ? 'Afstand kon niet worden bepaald.' : 'Geen gebied gevonden binnen 10 km.');
+                detail = distanceUnavailable ? 'Afstand kon niet worden bepaald.'
+                    : 'Geen Natura 2000-gebied binnen ' + naturaDistanceLimit + ' m.';
             }
             row.append(make('p', detail));
             if (hits?.length || nearest) row.append(make('p', source.note, 'help'));
