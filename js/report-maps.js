@@ -1,7 +1,8 @@
 import { earlierClass } from './policy.js?v=13';
-import { transferRoles } from './transfer.js?v=34';
+import { transferRoles } from './transfer.js?v=35';
 
 const boundary = '#722580';
+const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
 const policyLabels = {
     toepassing: 'Toepassingsklasse',
     ontgraving: 'Verwachte ontgravingsklasse',
@@ -169,7 +170,7 @@ export function renderReportMap(map, card, report, backdrop) {
     const outline = L.geoJSON(report.geometry, { interactive: false, style: { ...style, fill: !card.draw } }).addTo(map);
     map.fitBounds(outline.getBounds(), { padding: [24, 24], maxZoom: 19, animate: false });
     L.control.scale({ imperial: false }).addTo(map);
-    if (report.parcel) map.attributionControl.addAttribution('Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)');
+    if (report.parcel) map.attributionControl.addAttribution(parcelAttribution);
     return waitForBackdrop(map, backdrop);
 }
 
@@ -196,7 +197,10 @@ export function buildTransferMaps(make, report, makeBasemap) {
         legend.setAttribute('aria-label', 'Legenda');
         for (const [role, site] of sites) {
             const { label, color } = transferRoles[role];
-            legend.append(legendItem(make, { label: label + ' · ' + site.surface, color, type: 'boundary' }));
+            legend.append(legendItem(make, {
+                label: [label, site.parcelLabel ? 'Perceel ' + site.parcelLabel : 'Ingetekend werkvak', site.surface].join(' · '),
+                color, type: 'boundary',
+            }));
         }
         for (const { source } of signals) legend.append(legendItem(make, source));
         card.append(frame, legend);
@@ -217,6 +221,7 @@ export function buildTransferMaps(make, report, makeBasemap) {
                     interactive: false, style: { color: transferRoles[role].color, weight: 3, fillOpacity: 0.07 },
                 }).addTo(map));
                 map.fitBounds(L.featureGroup(outlines).getBounds(), { padding: [22, 22], maxZoom: 19, animate: false });
+                if (sites.some(([, site]) => site.parcelLabel)) map.attributionControl.addAttribution(parcelAttribution);
                 L.control.scale({ imperial: false }).addTo(map);
                 return waitForBackdrop(map, makeBasemap('grijs'));
             },

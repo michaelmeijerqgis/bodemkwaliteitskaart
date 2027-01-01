@@ -1,5 +1,5 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=34';
-import { buildReportMaps, buildTransferMaps, renderReportMap } from './report-maps.js?v=34';
+import { coordinatesOf, validPoint } from './location-tools.js?v=35';
+import { buildReportMaps, buildTransferMaps, renderReportMap } from './report-maps.js?v=35';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {

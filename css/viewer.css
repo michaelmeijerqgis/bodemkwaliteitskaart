@@ -248,7 +248,22 @@ button[type=submit] { color: white; background: var(--accent); border-color: var
 .signal-record { margin-top: 6px; padding: 4px 8px; border-left: 2px solid var(--line); background: var(--surface); }
 .signal-record .selected-layer-fields { margin: 3px 0; }
 button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
-.map-tools .is-drawing :is(#transfer-fields, #transfer-results) { display: none; }
+/* The transfer steps keep their navigation available while the form scrolls. */
+.transfer-open #map-tools { display: flex; flex-direction: column; overflow: hidden; }
+.transfer-open #tool-body, #transfer-tool { min-height: 0; display: flex; flex-direction: column; }
+.transfer-open .location-header, .transfer-steps, .transfer-step-footer { flex-shrink: 0; }
+.transfer-workflow { min-height: 0; overflow: auto; padding: 3px 4px 4px 2px; }
+.transfer-workflow > section > h3 { margin-top: 0; }
+.transfer-selection { margin-top: 9px; padding: 6px 9px; border: 1px solid var(--line); border-inline-start: 3px solid #82368b; border-radius: 6px; }
+.transfer-selection[data-site="destination"] { border-inline-start-color: #006847; }
+.map-tools .transfer-selection h3 { margin-top: 0; }
+.transfer-recap { padding: 6px 8px; border-radius: 5px; background: var(--surface); white-space: pre-line; }
+.transfer-step-footer { border-top: 1px solid var(--line); padding-top: 4px; }
+.transfer-step-footer .transfer-primary { color: white; background: var(--brand-purple); border-color: var(--brand-purple); font-weight: 650; }
+#transfer-tool:is([data-selecting="source"], [data-selecting="destination"]) #transfer-footer-locations { display: none; }
+#transfer-tool[data-selecting="source"] [data-site="destination"],
+#transfer-tool[data-selecting="destination"] [data-site="source"],
+#transfer-tool:is([data-selecting="source"], [data-selecting="destination"]) label[for="transfer-project"] { display: none; }
 .transfer-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -285,15 +300,38 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
 .transfer-report-figure { margin: 4mm 0; break-inside: avoid; }
 .transfer-report-figure figcaption { margin-bottom: 1mm; font-weight: 650; }
 .transfer-report-map { height: 57mm; border: 1px solid var(--line); background: #e5ebe8; }
-.transfer-steps { display: flex; flex-wrap: wrap; gap: 5px 16px; padding-left: 18px; margin: 8px 0; }
-.transfer-steps li { padding-right: 5px; color: var(--muted); }
-.transfer-steps [aria-current="step"] { color: var(--brand-purple); font-weight: 700; }
+.transfer-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 8px 0; }
+.transfer-steps button { padding: 4px 3px; border-color: var(--line); font-size: 0.8rem; }
+.transfer-steps button span { display: inline-block; font-weight: 700; }
+.transfer-steps button:disabled { cursor: default; opacity: 0.65; }
+.transfer-steps [aria-current="step"] { color: var(--brand-purple); border-color: var(--brand-purple); background: var(--surface); font-weight: 700; }
 .transfer-label { padding: 3px 6px; color: var(--ink); font-weight: 650; }
 .print-only { display: none; }
+
+@media screen and (min-width: 1050px) {
+    .map-workspace.transfer-open:has(#tool-body:not([hidden])) {
+        --transfer-panel-width: min(415px, 42%);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--transfer-panel-width);
+    }
+    .transfer-open:has(#tool-body:not([hidden])) #map { position: relative; }
+    .transfer-open:has(#tool-body:not([hidden])) #map-tools {
+        position: relative;
+        inset: auto;
+        width: auto;
+        max-height: none;
+        min-height: 0;
+        border-width: 0 0 0 1px;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .transfer-open:has(#tool-body:not([hidden])) .map-action { right: calc(var(--transfer-panel-width) + 10px); }
+}
 
 @media (max-width: 720px) {
     .location, .map-tools { right: 8px; left: 8px; bottom: 28px; width: auto; max-height: 58%; }
     .map-tools { padding: 8px 10px; }
+    .transfer-open #map-tools:has(#transfer-tool[data-selecting=""]) { max-height: calc(100% - 82px); }
     .tool-buttons button, .result-toggle { min-height: 40px; }
 }
 

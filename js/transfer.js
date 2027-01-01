@@ -2,6 +2,7 @@ import { depths, earlierDepthLabel, earlierDepths, excavationNotes, themes } fro
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=34';
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
+import { mapUsesNew, transitionStatus } from './transition.js?v=27';
 import { areaCoverage, geometryBounds, polygonArea, summarizeArea } from './area.js?v=20';
 
 export const transferRoles = {
@@ -71,7 +72,7 @@ export function compareTransfer(source, destination, options) {
     };
 }
 
-export function installTransfer({ element, make, map, areaData }, { cancelAreaPick, checkSignals, checkAttention }) {
+export function installTransfer({ element, make, map, areaData }, { cancelAreaPick, checkSignals, checkAttention, parcelAttribution }) {
     const results = element('transfer-results');
     const instruction = element('transfer-help');
     const origin = element('transfer-origin');
@@ -86,6 +87,10 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
     let revision = 0;
     let active = false;
     let report;
+    let step = 'locations';
+    let running = false;
+    let hasParcelAttribution = false;
+    const steps = ['locations', 'input', 'review'];
 
     function link([label, url]) {
         const anchor = make('a', label);
@@ -95,27 +100,67 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         return anchor;
     }
 
-    function showStep(step) {
-        for (const id of [...roles, 'compare']) {
-            const item = element('transfer-step-' + id);
-            if (id === step) item.setAttribute('aria-current', 'step');
-            else item.removeAttribute('aria-current');
+    function canContinue() {
+        return Boolean(entries.source && entries.destination);
+    }
+
+    function updateNavigation() {
+        const ready = canContinue();
+        element('transfer-next').disabled = !ready;
+        element('transfer-fit-locations').hidden = !ready;
+        element('transfer-step-input').disabled = !ready;
+        element('transfer-step-review').disabled = !running && !report;
+        element('transfer-run').disabled = !ready || running;
+        element('clear-transfer').disabled = !entries.source && !entries.destination && !project.value.trim();
+    }
+
+    function goToStep(next, { focus = false } = {}) {
+        if ((next === 'input' && !canContinue()) || (next === 'review' && !running && !report)) return;
+        if (next !== 'locations') cancelAreaPick();
+        if (next === 'locations' && step !== next) updateLocations();
+        step = next;
+        for (const id of steps) {
+            const button = element('transfer-step-' + id);
+            const current = id === next;
+            if (current) button.setAttribute('aria-current', 'step');
+            else button.removeAttribute('aria-current');
+            element('transfer-' + id).hidden = !current;
+            element('transfer-footer-' + id).hidden = !current;
         }
+        element('transfer-workflow').scrollTop = 0;
+        if (focus) element('transfer-step-' + next).focus();
     }
 
-    function updateStep() {
-        showStep(entries.source && entries.destination ? 'compare' : entries.source ? 'destination' : 'source');
-        instruction.textContent = entries.source && entries.destination
-            ? 'Beide werkvakken zijn ingetekend. Vul de bodemlagen en gegevens over de partij in.'
-            : entries.source ? 'Teken nu de toepassingslocatie in.'
-            : entries.destination ? 'Teken ook de herkomstlocatie in.'
-            : 'Teken beide werkvakken op de kaart. Gebruik de zoekbalk om naar een locatie te gaan.';
+    function selectionText(entry) {
+        if (!entry) return 'Nog geen gebied geselecteerd';
+        return (entry.parcelLabel ? 'Perceel ' + entry.parcelLabel : 'Ingetekend werkvak') + ' · ' + areaText(entry.area);
     }
 
-    function beginDrawing(role) {
-        showStep(role);
-        instruction.textContent = 'Klik langs de grens van de ' + transferRoles[role].label.toLowerCase() +
-            ' en kies daarna Tekenwerk afronden.';
+    function updateLocations() {
+        for (const role of roles) {
+            element('transfer-' + role + '-selection').textContent = selectionText(entries[role]);
+            element('clear-' + role).hidden = !entries[role];
+        }
+        element('transfer-input-recap').textContent = roles
+            .map(role => transferRoles[role].label + ' · ' + selectionText(entries[role])).join('\n');
+        instruction.textContent = canContinue() ? 'Beide locaties zijn geselecteerd. Ga verder naar Gegevens.'
+            : 'Kies voor beide locaties een perceel of teken een werkvak op de kaart.';
+        updateNavigation();
+    }
+
+    function beginSelection(role, type) {
+        instruction.textContent = type === 'parcel'
+            ? 'Klik binnen een kadastraal perceel voor de ' + transferRoles[role].label.toLowerCase() + '.'
+            : 'Klik langs de grens van de ' + transferRoles[role].label.toLowerCase() + ' en kies daarna Gebied afronden.';
+        instruction.scrollIntoView({ block: 'nearest' });
+    }
+
+    function updateParcelAttribution() {
+        const visible = active && roles.some(role => entries[role]?.parcelLabel);
+        if (visible === hasParcelAttribution) return;
+        hasParcelAttribution = visible;
+        if (visible) map.attributionControl.addAttribution(parcelAttribution);
+        else map.attributionControl.removeAttribution(parcelAttribution);
     }
 
     function setActive(next) {
@@ -124,26 +169,42 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             if (next) layer.addTo(map);
             else layer.remove();
         }
-        if (next) updateStep();
+        updateParcelAttribution();
+        if (next) updateLocations();
     }
 
-    function select(role, geometry) {
+    function select(role, geometry, parcelLabel) {
         const { label, color } = transferRoles[role];
         const layer = L.geoJSON(geometry, { pane: 'work-area', interactive: false,
             style: { color, weight: 3, fillOpacity: 0.11 },
         }).bindTooltip(label, { permanent: true, className: 'transfer-label' });
-        const entry = { geometry, layer, area: polygonArea(geometry), checks: make('div') };
+        const entry = { geometry, layer, parcelLabel, area: polygonArea(geometry), checks: make('div') };
         entries[role]?.layer.remove();
         entries[role] = entry;
         if (active) layer.addTo(map);
         entry.checks.append(make('div'), make('div'));
         const current = () => entries[role] === entry;
+        const kind = role === 'source' ? 'ontgraving' : 'toepassing';
+        if (!element('transfer-' + role + '-depth').options.length) updateDepth(role, true);
+        entry.municipalities = areaData('gemeenten').then(data => {
+            const matches = areaCoverage(data, geometry, clip);
+            if (current()) {
+                const onlyOld = !matches.some(({ properties }) =>
+                    mapUsesNew(transitionStatus(properties.code).state, kind));
+                updateDepth(role, onlyOld);
+            }
+            return matches;
+        }).catch(error => {
+            if (current()) console.error(error);
+        });
         entry.checkPromise = Promise.all([
             checkSignals(entry.checks.children[0], geometry, undefined, current),
             checkAttention(entry.checks.children[1], geometry, undefined, current),
         ]);
-        updateStep();
-        render();
+        invalidateReport();
+        updateParcelAttribution();
+        updateLocations();
+        return canContinue();
     }
 
     function updateDepth(role, old) {
@@ -163,8 +224,9 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         const { geometry } = entry;
         let names;
         try {
-            const municipalities = areaCoverage(await areaData('gemeenten'), geometry, clip);
+            const municipalities = await entry.municipalities;
             if (!current()) return undefined;
+            if (!municipalities) return { entry, message: 'Gemeentegrenzen konden niet worden geladen.' };
             names = distinct(municipalities.map(feature => feature.properties.naam));
             if (!municipalities.length) return { entry, names, message: 'Dit werkvak valt buiten het kaartgebied van deze viewer.' };
             const coveredGeometry = { type: 'MultiPolygon', coordinates: clip.union(...municipalities.map(feature => feature.geometry.coordinates)) };
@@ -174,7 +236,7 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
                 bounds: geometryBounds(geometry), newerSource: !source && !maatwerk ? 'toepassing-generiek' : undefined,
             });
             if (!current()) return undefined;
-            const depth = updateDepth(role, data.themeKeys.length === 1);
+            const depth = element('transfer-' + role + '-depth').value;
             const values = areaCoverage(data, coveredGeometry, clip).map(feature => {
                 const { properties } = feature;
                 const theme = themes[properties.policyTheme];
@@ -263,7 +325,7 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         focus.type = 'button';
         focus.addEventListener('click', () => map.fitBounds(entry.layer.getBounds(), { padding: [30, 30], maxZoom: 18 }));
         title.append(focus);
-        group.append(make('p', [names?.join(' / '), areaText(entry.area)].filter(Boolean).join(' · ')));
+        group.append(make('p', [names?.join(' / '), selectionText(entry)].filter(Boolean).join(' · ')));
         if (result.message) group.append(make('p', result.message, 'warning'));
         if (values?.length) {
             const source = role === 'source';
@@ -350,63 +412,105 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         return section;
     }
 
-    async function render() {
-        const run = ++revision;
-        const current = () => revision === run;
-        const comparing = Boolean(entries.source && entries.destination);
+    function invalidateReport() {
+        revision++;
+        running = false;
         report = undefined;
         print.disabled = true;
-        element('clear-transfer').hidden = !entries.source && !entries.destination;
-        element('transfer-fields').hidden = !comparing;
         results.replaceChildren();
-        if (!entries.source && !entries.destination) return;
-        const loading = make('p', comparing ? 'Kaartvlakken en locatiebronnen controleren…' : 'Kaartvlakken controleren…');
-        loading.setAttribute('role', 'status');
-        results.append(loading);
-        const options = { origin: origin.value, use: use.value, quality: quality.value, volume: volume.valueAsNumber,
-            excavationVolume: excavationVolume.valueAsNumber };
-        const [source, destination] = await Promise.all(roles.map(role => inspect(entries[role], role, options, current)));
-        if (!current()) return;
-        if (!comparing) {
-            const role = entries.source ? 'source' : 'destination';
-            results.replaceChildren(siteCard(source ?? destination, role, options));
-            return;
-        }
-        const [sourceChecks, destinationChecks] = await Promise.all(roles.map(role => entries[role].checkPromise));
-        if (!current()) return;
-        const comparison = compareTransfer(source, destination, options);
-        const conclusion = summary(comparison, options, sourceChecks, destinationChecks);
-        conclusion.setAttribute('aria-live', 'polite');
-        results.replaceChildren(conclusion, siteCard(source, 'source', options, comparison, sourceChecks),
-            siteCard(destination, 'destination', options, comparison, destinationChecks));
-        report = {
-            sites: Object.fromEntries(roles.map((role, index) => [role, {
-                geometry: entries[role].geometry, surface: areaText(entries[role].area),
-                checks: index === 0 ? sourceChecks : destinationChecks,
-            }])),
-            results,
-        };
-        print.disabled = false;
+        if (step === 'review') goToStep(canContinue() ? 'input' : 'locations');
+        updateNavigation();
     }
 
-    element('transfer-fit').addEventListener('click', () => {
-        if (entries.source && entries.destination) map.fitBounds(L.featureGroup(roles.map(role => entries[role].layer)).getBounds(),
-            { padding: [36, 36], maxZoom: 18 });
-    });
-    element('clear-transfer').addEventListener('click', () => {
-        for (const role of roles) {
-            entries[role]?.layer.remove();
-            delete entries[role];
-            element('transfer-' + role + '-depth').selectedIndex = 0;
+    async function render() {
+        if (!canContinue() || running) return;
+        const run = ++revision;
+        const current = () => revision === run;
+        running = true;
+        report = undefined;
+        print.disabled = true;
+        updateNavigation();
+        goToStep('review', { focus: true });
+        const loading = make('p', 'Kaartvlakken en locatiebronnen controleren…', 'transfer-recap');
+        loading.setAttribute('role', 'status');
+        results.replaceChildren(loading);
+        try {
+            const options = { origin: origin.value, use: use.value, quality: quality.value, volume: volume.valueAsNumber,
+                excavationVolume: excavationVolume.valueAsNumber };
+            const [source, destination] = await Promise.all(roles.map(role => inspect(entries[role], role, options, current)));
+            if (!current()) return;
+            const sourceData = await Promise.all(roles.map(role => entries[role].checkPromise));
+            if (!current()) return;
+            const [sourceChecks, destinationChecks] = sourceData;
+            const comparison = compareTransfer(source, destination, options);
+            const conclusion = summary(comparison, options, sourceChecks, destinationChecks);
+            conclusion.setAttribute('aria-live', 'polite');
+            results.replaceChildren(conclusion, siteCard(source, 'source', options, comparison, sourceChecks),
+                siteCard(destination, 'destination', options, comparison, destinationChecks));
+            report = {
+                sites: Object.fromEntries(roles.map((role, index) => [role, {
+                    geometry: entries[role].geometry, surface: areaText(entries[role].area),
+                    parcelLabel: entries[role].parcelLabel, checks: sourceData[index],
+                }])),
+                results,
+            };
+            print.disabled = false;
+        } catch (error) {
+            if (current()) {
+                console.error(error);
+                results.replaceChildren(make('p', 'De beoordeling kon niet worden afgerond. Ga terug naar Gegevens en voer de check opnieuw uit.', 'warning'));
+            }
+        } finally {
+            if (current()) {
+                running = false;
+                updateNavigation();
+            }
         }
+    }
+
+    for (const id of steps) {
+        element('transfer-step-' + id).addEventListener('click', () => goToStep(id));
+    }
+    element('transfer-next').addEventListener('click', () => goToStep('input', { focus: true }));
+    element('transfer-back-locations').addEventListener('click', () => goToStep('locations', { focus: true }));
+    element('transfer-back-input').addEventListener('click', () => goToStep('input', { focus: true }));
+    element('transfer-run').addEventListener('click', render);
+    function fitSites() {
+        if (canContinue()) map.fitBounds(L.featureGroup(roles.map(role => entries[role].layer)).getBounds(),
+            { padding: [36, 36], maxZoom: 18 });
+    }
+    element('transfer-fit').addEventListener('click', fitSites);
+    element('transfer-fit-locations').addEventListener('click', fitSites);
+
+    function removeSite(role) {
+        entries[role]?.layer.remove();
+        delete entries[role];
+        element('transfer-' + role + '-depth').selectedIndex = 0;
+    }
+
+    for (const role of roles) {
+        element('clear-' + role).addEventListener('click', () => {
+            cancelAreaPick();
+            removeSite(role);
+            invalidateReport();
+            updateParcelAttribution();
+            updateLocations();
+            element('parcel-' + role).focus();
+        });
+    }
+    element('clear-transfer').addEventListener('click', () => {
+        for (const role of roles) removeSite(role);
         for (const field of [origin, use, quality]) field.selectedIndex = 0;
         for (const field of [volume, excavationVolume, project]) field.value = '';
         cancelAreaPick();
-        updateStep();
-        render();
+        invalidateReport();
+        updateParcelAttribution();
+        updateLocations();
+        element('parcel-source').focus();
     });
     const depthFields = roles.map(role => element('transfer-' + role + '-depth'));
-    for (const field of [origin, use, quality, volume, excavationVolume, ...depthFields]) field.addEventListener('change', render);
-    return { select, beginDrawing, cancelDrawing: updateStep, setActive,
+    for (const field of [origin, use, quality, volume, excavationVolume, ...depthFields]) field.addEventListener('change', invalidateReport);
+    project.addEventListener('input', updateNavigation);
+    return { select, beginSelection, cancelSelection: updateLocations, setActive,
         getReport: () => active && report && { ...report, project: project.value.trim() } };
 }

@@ -6,8 +6,8 @@ import { applicationOutcome, applicationOutcomes } from './application-filter.js
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, loadAttention } from './attention.js?v=33';
-import { installTools } from './location-tools.js?v=34';
-import { installShare } from './share.js?v=34';
+import { installTools } from './location-tools.js?v=35';
+import { installShare } from './share.js?v=35';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -49,7 +49,9 @@ function expandResult(panel, open = true) {
 
 for (const button of document.querySelectorAll('.result-toggle')) {
     button.addEventListener('click', () => {
-        expandResult(button.closest('.map-tools, .location'), button.getAttribute('aria-expanded') !== 'true');
+        const panel = button.closest('.map-tools, .location');
+        expandResult(panel, button.getAttribute('aria-expanded') !== 'true');
+        if (panel.parentElement.classList.contains('transfer-open')) map.invalidateSize({ animate: false });
     });
 }
 

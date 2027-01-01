@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=34">
+    <link rel="stylesheet" href="css/viewer.css?v=35">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=34"></script>
+    <script type="module" src="js/viewer.js?v=35"></script>
 </head>
 <body>
     <header class="app-header">
@@ -46,7 +46,7 @@
             <dt>Een perceel of werkvak controleren</dt>
             <dd>Open <strong>Locatiecheck</strong> en klik op een perceel. Binnen dezelfde tool kun je ook een werkvak intekenen. De locatiecheck vat de kaartlagen samen voor het hele vlak. Onder <strong>Kaartlagen</strong> kun je bodemsignalen en aandachtsgebieden ook zelf aanzetten. Het locatierapport kun je opslaan als PDF.</dd>
             <dt>Grondverzet voorbereiden</dt>
-            <dd>Open de <strong>Grondverzetcheck</strong> en teken de herkomst- en toepassingslocatie in. Selecteer de bodemlagen en vergelijk de verwachte of aangetoonde partijklasse met de toepassingseis. Bekijk de controlepunten per locatie en sla de resultaten desgewenst op als PDF.</dd>
+            <dd>Open de <strong>Grondverzetcheck</strong>. Kies voor herkomst en toepassing een PDOK-perceel of teken een werkvak. Selecteer daarna de bodemlagen en vergelijk de verwachte of aangetoonde partijklasse met de toepassingseis. Bekijk de controlepunten per locatie en sla de resultaten desgewenst op als PDF.</dd>
         </dl>
         <p class="help-dialog-note">Gebruik de uitkomsten als eerste indicatie. Controleer vóór uitvoering de voorwaarden voor de locatie en welk bewijsmiddel je voor de partij kunt gebruiken.</p>
     </dialog>
@@ -173,69 +173,106 @@
                         <div id="area-results" aria-live="polite"></div>
                     </section>
                     <section id="transfer-tool" hidden>
-                        <ol class="transfer-steps" aria-label="Stappen grondverzetcheck">
-                            <li id="transfer-step-source" aria-current="step">Herkomst</li>
-                            <li id="transfer-step-destination">Toepassingslocatie</li>
-                            <li id="transfer-step-compare">Vergelijken</li>
-                        </ol>
-                        <div class="tool-buttons">
-                            <button id="pick-source" type="button" aria-pressed="false">Teken herkomst in</button>
-                            <button id="pick-destination" type="button" aria-pressed="false">Teken toepassingslocatie in</button>
-                            <button id="transfer-undo" type="button" hidden>Laatste punt weg</button>
-                            <button id="transfer-finish" type="button" hidden>Tekenwerk afronden</button>
-                            <button id="transfer-cancel" type="button" hidden>Annuleren</button>
-                            <button id="clear-transfer" type="button" hidden>Locaties wissen</button>
-                        </div>
-                        <p class="help">Indicatie voor het regulier toepassen van grond op de landbodem.</p>
-                        <p id="transfer-help" class="help" role="status">Teken beide werkvakken op de kaart. Gebruik de zoekbalk om naar een locatie te gaan.</p>
-                        <div id="transfer-fields" hidden>
-                            <div class="transfer-fields">
-                                <label for="transfer-source-depth">Bodemlaag bij ontgraven
-                                    <select id="transfer-source-depth"></select>
-                                </label>
-                                <label for="transfer-destination-depth">Bodemlaag bij toepassen
-                                    <select id="transfer-destination-depth"></select>
-                                </label>
-                                <label for="transfer-quality">Kwaliteitsklasse van de partij
-                                    <select id="transfer-quality">
-                                        <option value="map">Verwachte klasse uit de ontgravingskaart</option>
-                                        <option value="Landbouw/natuur">Landbouw/natuur (aangetoond)</option>
-                                        <option value="Wonen">Wonen (aangetoond)</option>
-                                        <option value="Industrie">Industrie (aangetoond)</option>
-                                        <option value="unknown">Andere klasse of onbekend</option>
-                                    </select>
-                                </label>
-                                <label for="transfer-origin">Herkomst ten opzichte van bestemming
-                                    <select id="transfer-origin">
-                                        <option value="unknown">Nog te bepalen</option>
-                                        <option value="inside">Binnen het aangewezen bodembeheergebied</option>
-                                        <option value="outside">Buiten het aangewezen bodembeheergebied</option>
-                                    </select>
-                                </label>
-                                <label for="transfer-use">Gebruik van de bestemming
-                                    <select id="transfer-use">
-                                        <option value="unknown">Nog te bepalen</option>
-                                        <option value="regular">Overig gebruik</option>
-                                        <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
-                                    </select>
-                                </label>
+                        <nav class="transfer-steps" aria-label="Stappen grondverzetcheck">
+                            <button id="transfer-step-locations" type="button" aria-current="step" aria-controls="transfer-locations"><span aria-hidden="true">1</span> Locaties</button>
+                            <button id="transfer-step-input" type="button" aria-controls="transfer-input" disabled><span aria-hidden="true">2</span> Gegevens</button>
+                            <button id="transfer-step-review" type="button" aria-controls="transfer-review" disabled><span aria-hidden="true">3</span> Beoordeling</button>
+                        </nav>
+                        <div id="transfer-workflow" class="transfer-workflow">
+                            <section id="transfer-locations">
                                 <label for="transfer-project">Projectnaam of kenmerk (optioneel)
                                     <input id="transfer-project" type="text" maxlength="120">
                                 </label>
-                                <label for="transfer-excavation-volume">Te ontgraven bodemvolume (m³, optioneel)
-                                    <input id="transfer-excavation-volume" type="number" min="0" step="any" inputmode="decimal">
-                                </label>
-                                <label for="transfer-volume">Toe te passen hoeveelheid grond (m³, optioneel)
-                                    <input id="transfer-volume" type="number" min="0" step="any" inputmode="decimal">
-                                </label>
-                            </div>
-                            <div class="tool-buttons transfer-actions">
-                                <button id="transfer-fit" type="button">Toon beide locaties</button>
-                                <button id="transfer-print" type="button" disabled>Grondverzetrapport afdrukken / opslaan als PDF</button>
-                            </div>
-                            <p id="transfer-print-status" class="status" role="status"></p>
+                                <div class="transfer-selection" data-site="source">
+                                    <h3 id="transfer-source-title">Herkomstlocatie</h3>
+                                    <div class="tool-buttons" role="group" aria-labelledby="transfer-source-title">
+                                        <button id="parcel-source" type="button" aria-pressed="false">PDOK-perceel kiezen</button>
+                                        <button id="pick-source" type="button" aria-pressed="false">Gebied intekenen</button>
+                                        <button id="clear-source" type="button" hidden>Wissen</button>
+                                    </div>
+                                    <p id="transfer-source-selection" class="transfer-recap">Nog geen gebied geselecteerd</p>
+                                </div>
+                                <div class="transfer-selection" data-site="destination">
+                                    <h3 id="transfer-destination-title">Toepassingslocatie</h3>
+                                    <div class="tool-buttons" role="group" aria-labelledby="transfer-destination-title">
+                                        <button id="parcel-destination" type="button" aria-pressed="false">PDOK-perceel kiezen</button>
+                                        <button id="pick-destination" type="button" aria-pressed="false">Gebied intekenen</button>
+                                        <button id="clear-destination" type="button" hidden>Wissen</button>
+                                    </div>
+                                    <p id="transfer-destination-selection" class="transfer-recap">Nog geen gebied geselecteerd</p>
+                                </div>
+                                <p id="transfer-help" class="help" role="status">Kies voor beide locaties een perceel of teken een werkvak op de kaart.</p>
+                            </section>
+                            <section id="transfer-input" hidden>
+                                <h3>Grondverzetgegevens</h3>
+                                <p id="transfer-input-recap" class="transfer-recap"></p>
+                                <p class="help">Indicatie voor het regulier toepassen van grond op de landbodem.</p>
+                                <div class="transfer-fields">
+                                    <label for="transfer-source-depth">Bodemlaag bij ontgraven
+                                        <select id="transfer-source-depth"></select>
+                                    </label>
+                                    <label for="transfer-destination-depth">Bodemlaag bij toepassen
+                                        <select id="transfer-destination-depth"></select>
+                                    </label>
+                                    <label for="transfer-quality">Kwaliteitsklasse van de partij
+                                        <select id="transfer-quality">
+                                            <option value="map">Verwachte klasse uit de ontgravingskaart</option>
+                                            <option value="Landbouw/natuur">Landbouw/natuur (aangetoond)</option>
+                                            <option value="Wonen">Wonen (aangetoond)</option>
+                                            <option value="Industrie">Industrie (aangetoond)</option>
+                                            <option value="unknown">Andere klasse of onbekend</option>
+                                        </select>
+                                    </label>
+                                    <label for="transfer-origin">Herkomst ten opzichte van bestemming
+                                        <select id="transfer-origin">
+                                            <option value="unknown">Nog te bepalen</option>
+                                            <option value="inside">Binnen het aangewezen bodembeheergebied</option>
+                                            <option value="outside">Buiten het aangewezen bodembeheergebied</option>
+                                        </select>
+                                    </label>
+                                    <label for="transfer-use">Gebruik van de bestemming
+                                        <select id="transfer-use">
+                                            <option value="unknown">Nog te bepalen</option>
+                                            <option value="regular">Overig gebruik</option>
+                                            <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
+                                        </select>
+                                    </label>
+                                    <label for="transfer-excavation-volume">Te ontgraven bodemvolume (m³, optioneel)
+                                        <input id="transfer-excavation-volume" type="number" min="0" step="any" inputmode="decimal">
+                                    </label>
+                                    <label for="transfer-volume">Toe te passen hoeveelheid grond (m³, optioneel)
+                                        <input id="transfer-volume" type="number" min="0" step="any" inputmode="decimal">
+                                    </label>
+                                </div>
+                            </section>
+                            <section id="transfer-review" hidden>
+                                <div id="transfer-results"></div>
+                            </section>
                         </div>
-                        <div id="transfer-results"></div>
+                        <div class="transfer-step-footer">
+                            <div id="transfer-selection-controls" class="tool-buttons" hidden>
+                                <button id="transfer-undo" type="button" hidden>Laatste punt weg</button>
+                                <button id="transfer-finish" type="button" class="transfer-primary" hidden>Gebied afronden</button>
+                                <button id="transfer-cancel" type="button">Annuleren</button>
+                            </div>
+                            <div id="transfer-footer-locations" class="tool-buttons">
+                                <button id="clear-transfer" type="button" disabled>Reset</button>
+                                <button id="transfer-fit-locations" type="button" hidden>Toon beide locaties</button>
+                                <button id="transfer-next" class="transfer-primary" type="button" disabled>Volgende · Gegevens</button>
+                            </div>
+                            <div id="transfer-footer-input" class="tool-buttons" hidden>
+                                <button id="transfer-back-locations" type="button">Terug naar locaties</button>
+                                <button id="transfer-run" class="transfer-primary" type="button">Voer grondverzetcheck uit</button>
+                            </div>
+                            <div id="transfer-footer-review" hidden>
+                                <div class="tool-buttons">
+                                    <button id="transfer-back-input" type="button">Gegevens wijzigen</button>
+                                    <button id="transfer-fit" type="button">Toon beide locaties</button>
+                                    <button id="transfer-print" class="transfer-primary" type="button" disabled>Grondverzetrapport afdrukken / opslaan als PDF</button>
+                                </div>
+                                <p id="transfer-print-status" class="status" role="status"></p>
+                            </div>
+                        </div>
                     </section>
                 </div>
             </div>

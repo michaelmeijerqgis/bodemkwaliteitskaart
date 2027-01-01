@@ -3,10 +3,12 @@ import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from '.
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=34';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, attentionTitle, loadAttention, naturaDistanceLimit, nearestNatura, naturaBounds } from './attention.js?v=33';
-import { installTransfer, transferRoles } from './transfer.js?v=34';
+import { installTransfer, transferRoles } from './transfer.js?v=35';
 
 const maxArea = 25000000;
 const transferDraw = { 'draw-source': 'source', 'draw-destination': 'destination' };
+const transferParcel = { 'parcel-source': 'source', 'parcel-destination': 'destination' };
+const isParcelMode = mode => mode === 'parcel' || Boolean(transferParcel[mode]);
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
 const parcelApi = 'https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/collections/perceel/items';
 const formatArea = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 1 });
@@ -71,21 +73,24 @@ export function installTools(context) {
 
 
     map.createPane('work-area').style.zIndex = 430;
-    const transfer = installTransfer(context, { cancelAreaPick, checkSignals, checkAttention });
+    const transfer = installTransfer(context, { cancelAreaPick, checkSignals, checkAttention, parcelAttribution });
 
     function setPickMode(mode) {
-        const wasPickingParcel = pickMode === 'parcel';
+        const wasPickingParcel = isParcelMode(pickMode);
+        if (wasPickingParcel && pickMode !== mode) parcelRequest?.abort();
         pickMode = mode;
-        if (wasPickingParcel && mode !== 'parcel') parcelRequest?.abort();
-        if (wasPickingParcel !== (mode === 'parcel')) setParcelPicking(mode === 'parcel');
+        const pickingParcel = isParcelMode(mode);
+        if (wasPickingParcel !== pickingParcel) setParcelPicking(pickingParcel);
         element('cancel-area-pick').hidden = mode !== 'parcel' && mode !== 'draw';
-        const drawingTransfer = Boolean(transferDraw[mode]);
-        transferTool.classList.toggle('is-drawing', drawingTransfer);
-        for (const id of ['transfer-undo', 'transfer-finish', 'transfer-cancel']) element(id).hidden = !drawingTransfer;
+        const selectingRole = transferDraw[mode] ?? transferParcel[mode];
+        transferTool.dataset.selecting = selectingRole ?? '';
+        element('transfer-selection-controls').hidden = !selectingRole;
+        for (const id of ['transfer-undo', 'transfer-finish']) element(id).hidden = !transferDraw[mode];
         map.getContainer().classList.toggle('map-pick', Boolean(mode));
         const actions = {
             'pick-parcel': 'parcel', 'draw-area': 'draw',
             'pick-source': 'draw-source', 'pick-destination': 'draw-destination',
+            'parcel-source': 'parcel-source', 'parcel-destination': 'parcel-destination',
         };
         for (const [id, name] of Object.entries(actions)) {
             element(id).setAttribute('aria-pressed', String(mode === name));
@@ -106,31 +111,36 @@ export function installTools(context) {
         vertices = [];
         parcelRequest?.abort();
         workspace.hidden = !next;
+        workspace.parentElement.classList.toggle('transfer-open', next === 'transfer');
+        map.invalidateSize({ animate: false });
         areaTool.hidden = next !== 'area';
         transferTool.hidden = next !== 'transfer';
         element('location-panel').classList.toggle('tool-active', Boolean(next));
         element('map-tools-title').textContent = next === 'area' ? 'Locatiecheck' : 'Grondverzetcheck';
     }
 
-    function requestParcel(latlng, id) {
+    function requestParcel(latlng, id, role) {
         parcelRequest?.abort();
         const controller = new AbortController();
         parcelRequest = controller;
-        areaHelp.textContent = 'Perceelgrens ophalen bij PDOK…';
+        const message = role ? element('transfer-help') : areaHelp;
+        message.textContent = 'Perceelgrens ophalen bij PDOK…';
         return findParcel(coordinatesOf(latlng), id, controller.signal).then(matches => {
             if (controller.signal.aborted) return;
             if (matches.length !== 1) {
-                areaHelp.textContent = matches.length > 1
+                message.textContent = matches.length > 1
                     ? 'Hier raken meerdere percelen elkaar. Klik duidelijk binnen één perceel.'
                     : 'Geen perceel gevonden. Klik binnen een zichtbaar perceel.';
                 return;
             }
             const [feature] = matches;
-            if (setArea(feature.geometry, shapeLabel(feature), feature.id)) setPickMode(undefined);
+            const label = shapeLabel(feature);
+            if (role) completeTransferSelection(role, feature.geometry, label);
+            else if (setArea(feature.geometry, label, feature.id)) setPickMode(undefined);
         }).catch(error => {
             if (controller.signal.aborted) return;
             console.error(error);
-            areaHelp.textContent = 'Perceelgrens niet opgehaald bij PDOK. Probeer opnieuw of teken een werkvak.';
+            message.textContent = 'Perceelgrens niet opgehaald bij PDOK. Probeer opnieuw of teken een werkvak.';
         });
     }
 
@@ -590,37 +600,31 @@ export function installTools(context) {
         areaHelp.textContent = area ? area.label + ' · ' + squareMetres(polygonArea(area.geometry)) : 'Selectie geannuleerd.';
         element(button).focus();
     });
-    function startParcelPick() {
-        setTool('area');
-        expandResult(workspace);
-        parcelRequest?.abort();
-        sketch?.remove();
-        vertices = [];
-        setPickMode('parcel');
-        areaHelp.textContent = 'Klik binnen het gewenste kadastrale perceel. De perceelgrenzen zijn indicatief.';
-    }
-
-    function startDrawing(role) {
+    function startSelecting(type, role) {
         setTool(role ? 'transfer' : 'area');
         expandResult(workspace);
         cancelAreaPick();
-        setPickMode(role ? 'draw-' + role : 'draw');
-        activeSketch();
-        if (role) transfer.beginDrawing(role);
-        else areaHelp.textContent = 'Klik langs de grens van het werkvak en kies daarna Tekenwerk afronden.';
+        setPickMode(role ? type + '-' + role : type);
+        if (type === 'draw') activeSketch();
+        if (role) transfer.beginSelection(role, type);
+        else areaHelp.textContent = type === 'parcel'
+            ? 'Klik binnen het gewenste kadastrale perceel. De perceelgrenzen zijn indicatief.'
+            : 'Klik langs de grens van het werkvak en kies daarna Tekenwerk afronden.';
     }
 
-    element('pick-parcel').addEventListener('click', startParcelPick);
-    element('draw-area').addEventListener('click', () => startDrawing());
-    element('start-parcel').addEventListener('click', startParcelPick);
+    element('pick-parcel').addEventListener('click', () => startSelecting('parcel'));
+    element('draw-area').addEventListener('click', () => startSelecting('draw'));
+    element('start-parcel').addEventListener('click', () => startSelecting('parcel'));
     for (const role of Object.keys(transferRoles)) {
-        element('pick-' + role).addEventListener('click', () => startDrawing(role));
+        element('pick-' + role).addEventListener('click', () => startSelecting('draw', role));
+        element('parcel-' + role).addEventListener('click', () => startSelecting('parcel', role));
     }
     element('transfer-cancel').addEventListener('click', () => {
-        const role = transferDraw[pickMode];
+        const parcel = transferParcel[pickMode];
+        const role = parcel ?? transferDraw[pickMode];
         cancelAreaPick();
-        transfer.cancelDrawing();
-        element('pick-' + role).focus();
+        transfer.cancelSelection();
+        element((parcel ? 'parcel-' : 'pick-') + role).focus();
     });
     function undoVertex() {
         vertices.pop();
@@ -628,6 +632,21 @@ export function installTools(context) {
     }
     element('undo-vertex').addEventListener('click', undoVertex);
     element('transfer-undo').addEventListener('click', undoVertex);
+
+    function completeTransferSelection(role, geometry, parcelLabel) {
+        if (!areaWithinLimits(geometry)) {
+            element('transfer-help').textContent = 'Kies een kleiner vlak binnen de regio. De maximale oppervlakte is 25 km².';
+            return;
+        }
+        cancelAreaPick();
+        const ready = transfer.select(role, geometry, parcelLabel);
+        if (parcelLabel) {
+            const bounds = L.geoJSON(geometry).getBounds();
+            map.fitBounds(bounds, { padding: [28, 28], maxZoom: 18 });
+        }
+        const other = role === 'source' ? 'destination' : 'source';
+        element(ready ? 'transfer-next' : (parcelLabel ? 'parcel-' : 'pick-') + other).focus();
+    }
 
     function finishDrawing() {
         const role = transferDraw[pickMode];
@@ -637,15 +656,8 @@ export function installTools(context) {
             message.textContent = 'Teken een vlak met minstens drie hoekpunten en zonder kruisende lijnen.';
             return;
         }
-        if (role) {
-            if (!areaWithinLimits(geometry)) {
-                message.textContent = 'Kies een kleiner vlak binnen de regio. De maximale oppervlakte is 25 km².';
-                return;
-            }
-            transfer.select(role, geometry);
-        } else if (!setArea(geometry, 'Ingetekend werkvak')) return;
-        cancelAreaPick();
-        if (role) element('pick-' + (role === 'source' ? 'destination' : role)).focus();
+        if (role) completeTransferSelection(role, geometry);
+        else if (setArea(geometry, 'Ingetekend werkvak')) cancelAreaPick();
     }
     element('finish-area').addEventListener('click', finishDrawing);
     element('transfer-finish').addEventListener('click', finishDrawing);
@@ -660,6 +672,11 @@ export function installTools(context) {
                 vertices.push(point);
                 activeSketch();
             }
+            return;
+        }
+        const parcelRole = transferParcel[pickMode];
+        if (parcelRole && (!type || type === 'perceel')) {
+            requestParcel(latlng, undefined, parcelRole);
             return;
         }
         if (tool === 'transfer') return;
