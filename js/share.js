@@ -1,5 +1,6 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=35';
-import { buildReportMaps, buildTransferMaps, renderReportMap } from './report-maps.js?v=35';
+import { coordinatesOf, validPoint } from './location-tools.js?v=36';
+import { buildReportMaps, renderReportMap } from './report-maps.js?v=36';
+import { installTransferExport } from './transfer-export.js?v=36';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -199,20 +200,14 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         })));
     }
 
-    function printTransfer() {
+    function printTransfer({ date, setups, nodes }) {
         if (areaMaps.length) return;
-        const report = tools.getTransferReport();
-        if (!report) return;
-        const date = make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date()));
-        const { overview, setups } = buildTransferMaps(make, report, makeBasemap);
-        const conclusion = report.results.querySelector('.transfer-summary');
-        const project = report.project ? make('p', report.project, 'transfer-report-project') : undefined;
-        areaSheet.replaceChildren(make('h2', 'Grondverzetrapport'), ...[project, date, overview, conclusion, report.results].filter(Boolean));
+        areaSheet.replaceChildren(...nodes);
         showReport(transferPrintStatus, date, setups);
     }
 
+    installTransferExport({ element, make, makeBasemap, tools, printDocument: printTransfer });
     element('area-print').addEventListener('click', printArea);
-    element('transfer-print').addEventListener('click', printTransfer);
     element('share-view').addEventListener('click', copy);
     element('print-map').addEventListener('click', event => {
         event.currentTarget.closest('details').open = false;

@@ -1,5 +1,5 @@
 import { earlierClass } from './policy.js?v=13';
-import { transferRoles } from './transfer.js?v=35';
+import { transferRoles } from './transfer.js?v=36';
 
 const boundary = '#722580';
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
@@ -223,7 +223,7 @@ export function buildTransferMaps(make, report, makeBasemap) {
                 map.fitBounds(L.featureGroup(outlines).getBounds(), { padding: [22, 22], maxZoom: 19, animate: false });
                 if (sites.some(([, site]) => site.parcelLabel)) map.attributionControl.addAttribution(parcelAttribution);
                 L.control.scale({ imperial: false }).addTo(map);
-                return waitForBackdrop(map, makeBasemap('grijs'));
+                return waitForBackdrop(map, makeBasemap('grijs', { crossOrigin: true }));
             },
         });
         return card;
@@ -234,6 +234,13 @@ export function buildTransferMaps(make, report, makeBasemap) {
     for (const [role, site] of sites) {
         const details = report.results.querySelector('[data-role="' + role + '"]');
         const signals = role === 'source' ? site.checks[0].filter(item => item?.hits?.length) : [];
+        if (role === 'source') {
+            const points = (report.bro?.studies ?? []).flatMap(study => study.points);
+            const hits = [...new Map(points.map(({ xy }) => [xy.join(','), xy])).values()].map(coordinates => ({
+                type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates },
+            }));
+            if (hits.length) signals.push({ hits, source: { label: 'BRO-boorpunten met grondmonsters', type: 'point', color: '#563290' } });
+        }
         const map = addMap('Kaart ' + transferRoles[role].label.toLowerCase(), [[role, site]], signals);
         details.querySelector('h3').after(map);
     }

@@ -3,6 +3,8 @@ import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { mapUsesNew, transitionStatus } from './transition.js?v=27';
+import { resolveTransferOrigin } from './transfer-origin.js?v=36';
+import { labHeaders, labValues, sadObject, sadSource, searchSoil } from './bro-soil.js?v=36';
 import { areaCoverage, geometryBounds, polygonArea, summarizeArea } from './area.js?v=20';
 
 export const transferRoles = {
@@ -30,11 +32,11 @@ const mapValue = (properties, field) => typeof properties[field] === 'string' ? 
 function compareZone(item, quality, options) {
     if (!item.field) return 'unknown';
     const { properties } = item.feature;
+    const localLegacy = item.theme.earlier && item.labels[2] !== mapValue(properties, 'BKK_T' + item.depth);
+    if (localLegacy && options.origin !== 'inside') return 'unknown';
     const outcome = applicationOutcome(properties, item.theme, item.depth, quality);
     if (outcome !== 'match') return outcome;
-    if (options.use === 'sensitive' || (item.theme.earlier
-        ? item.labels[2] !== mapValue(properties, 'BKK_T' + item.depth)
-        : options.origin !== 'outside')) return 'conditions';
+    if (localLegacy || (!item.theme.earlier && options.origin !== 'outside')) return 'conditions';
     return 'match';
 }
 
@@ -75,13 +77,13 @@ export function compareTransfer(source, destination, options) {
 export function installTransfer({ element, make, map, areaData }, { cancelAreaPick, checkSignals, checkAttention, parcelAttribution }) {
     const results = element('transfer-results');
     const instruction = element('transfer-help');
-    const origin = element('transfer-origin');
-    const use = element('transfer-use');
     const quality = element('transfer-quality');
     const volume = element('transfer-volume');
     const excavationVolume = element('transfer-excavation-volume');
     const project = element('transfer-project');
-    const print = element('transfer-print');
+    const reportButtons = ['transfer-print', 'transfer-preview', 'transfer-download', 'transfer-word'].map(element);
+    const excel = element('transfer-excel');
+    let broRequest;
     const clip = globalThis.polygonClipping;
     const entries = {};
     let revision = 0;
@@ -212,8 +214,10 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         const available = old ? earlierDepths : depths;
         const previous = field.value;
         if (field.dataset.policy !== String(old)) {
-            field.replaceChildren(...Object.entries(available).map(([id, label]) => new Option(label, id)));
-            field.value = Object.hasOwn(available, previous) ? previous : previous === 'TL' && old ? 'OG' : 'BG';
+            field.replaceChildren(...Object.entries(available).map(([id, label]) => new Option(label, id)),
+                new Option('Alle beschikbare bodemlagen', 'all'));
+            field.value = previous === 'all' || Object.hasOwn(available, previous)
+                ? previous : previous === 'TL' && old ? 'OG' : 'BG';
             field.dataset.policy = String(old);
         }
         return field.value;
@@ -236,20 +240,29 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
                 bounds: geometryBounds(geometry), newerSource: !source && !maatwerk ? 'toepassing-generiek' : undefined,
             });
             if (!current()) return undefined;
-            const depth = element('transfer-' + role + '-depth').value;
-            const values = areaCoverage(data, coveredGeometry, clip).map(feature => {
+            const selection = element('transfer-' + role + '-depth').value;
+            const features = areaCoverage(data, coveredGeometry, clip);
+            const values = features.flatMap(feature => {
                 const { properties } = feature;
                 const theme = themes[properties.policyTheme];
-                const field = fieldForDepth(theme, depth);
-                const layer = theme.earlier && field ? earlierDepthLabel(depth, properties) : depths[depth];
-                const basis = theme.earlier ? 'Beleidskaart 2015–2026' : source ? 'Nieuw beleid (2026)'
-                    : 'Nieuw beleid (2026) · ' + (maatwerk ? 'maatwerk' : 'landelijk uitgangspunt');
-                const value = field ? mapValue(properties, field) || 'Onbekend' : 'Geen afzonderlijke tussenlaag';
-                const zone = zoneForDepth(properties, depth) || '—';
-                return { feature, theme, field, depth, labels: [layer, zone, value, basis] };
+                const selected = selection === 'all' ? Object.keys(theme.earlier ? earlierDepths : depths) : [selection];
+                return selected.map(depth => {
+                    const field = fieldForDepth(theme, depth);
+                    const layer = theme.earlier && field ? earlierDepthLabel(depth, properties) : depths[depth];
+                    const basis = theme.earlier ? 'Beleidskaart 2015–2026' : source ? 'Nieuw beleid (2026)'
+                        : 'Nieuw beleid (2026) · ' + (maatwerk ? 'maatwerk' : 'landelijk uitgangspunt');
+                    const value = field ? mapValue(properties, field) || 'Onbekend' : 'Geen afzonderlijke tussenlaag';
+                    const zone = zoneForDepth(properties, depth) || '—';
+                    return { feature, theme, field, depth, labels: [layer, zone, value, basis] };
+                });
             });
-            const { uncovered, overlap } = summarizeArea(values, geometry, clip);
-            return { entry, names, depth, values, uncovered, overlap,
+            const coverage = features.map(feature => ({ feature, labels: ['dekking'] }));
+            const { uncovered } = summarizeArea(coverage, geometry, clip);
+            const overlap = Object.keys(depths).some(depth => {
+                const group = values.filter(item => item.depth === depth);
+                return group.length && summarizeArea(group, geometry, clip).overlap > 0.1;
+            });
+            return { entry, names, selection, values, uncovered, overlap,
                 complete: values.length > 0 && uncovered <= 0.1 && values.every(item => item.field),
             };
         } catch (error) {
@@ -259,7 +272,7 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         }
     }
 
-    function lawSection(role, options, checks) {
+    function lawSection(role, options, checks, bro) {
         const source = role === 'source';
         const section = make('section', '', 'transfer-follow-up');
         section.append(make('h4', source ? 'Regels en controles bij graven' : 'Regels en controles bij toepassen'));
@@ -291,6 +304,9 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             if (checks.some(({ hits }) => hits?.length)) add('Treffers in de bronlagen',
                 'Controleer de bodemhistorie, onderzoeksgegevens en eventuele maatregelen voor de geplande graafdiepte. Gebruik deze gegevens om te bepalen of de verwachte kaartklasse voor deze partij bruikbaar is.',
                 links.investigation);
+            if (bro?.studies.length) add('Bruikbaarheid van bestaand onderzoek',
+                'Controleer of onderzoek, boorpunten, monsterdiepten en stoffenpakket representatief zijn voor de te ontgraven partij. Laat beoordelen of een milieuverklaring op basis van bestaand onderzoek mogelijk is of een partijkeuring nodig is.',
+                links.evidence);
             add('Kwaliteit van de vrijkomende partij', options.quality === 'map'
                 ? 'Ga na of de bodemkwaliteitskaart als grondslag voor een milieuverklaring kan dienen en welk vooronderzoek of aanvullend onderzoek nodig is.'
                 : 'Controleer of de milieuverklaring betrekking heeft op deze partij en of de relevante stoffen en deelpartijen zijn beoordeeld.', links.evidence);
@@ -301,9 +317,7 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             add('Kwaliteit van de partij en lokale toepassingseis',
                 'Controleer de kwaliteit van de ontvangende bodem, de bodemfunctie en lokaal maatwerk. Controleer ook het aangewezen bodembeheergebied, de herkomst van de partij en de voorwaarden uit de nota of het omgevingsplan.',
                 links.quality, links.rules);
-            if (options.use !== 'regular') add('Gebruik van de toepassingslocatie',
-                options.use === 'sensitive' ? 'Controleer aanvullende regels voor dit gebruik, waaronder eventuele loodeisen.'
-                    : 'Bepaal het gebruik. Bij een onverharde kinderspeelplaats of moestuincomplex kunnen aanvullende eisen gelden.', links.rules);
+            add('Gevoelig gebruik', 'Controleer bij een onverharde kinderspeelplaats of moestuincomplex de aanvullende lokale eisen, waaronder eventuele loodeisen.', links.rules);
             add('Milieuverklaring en PFAS', 'Controleer het bewijsmiddel voor de partij en de toepasselijke PFAS-eisen.', links.evidence, links.pfas);
         }
         add('Locatiegebonden regels', 'Controleer per ingetekend werkvak de actuele regels en eventuele vergunning-, meld- of informatieplicht. Bekijk de bronnen bij de kaarttreffers hieronder.', links.rules, links.check);
@@ -311,7 +325,7 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         return section;
     }
 
-    function siteCard(result, role, options, comparison, checks) {
+    function siteCard(result, role, options, comparison, checks, bro) {
         const group = make('section', '', 'transfer-site');
         group.dataset.role = role;
         const title = make('h3', transferRoles[role].label);
@@ -335,7 +349,8 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
                 const status = compareZone(item, comparison.quality, options);
                 return { ...item, labels: [...item.labels, applicationOutcomes[status].label] };
             });
-            const { rows } = summarizeArea(tagged, entry.geometry, clip);
+            const rows = Object.keys(depths).flatMap(depth =>
+                summarizeArea(tagged.filter(item => item.depth === depth), entry.geometry, clip).rows);
             const table = make('table', '', 'policy-table transfer-zone-table');
             const head = table.createTHead().insertRow();
             const headers = ['Bodemlaag', 'Bodemzone', source ? 'Klasse' : 'Eis', 'Bronkaart'];
@@ -356,15 +371,16 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             scrolling.setAttribute('aria-label', source ? 'Ontgravingsklassen' : 'Toepassingseisen');
             scrolling.append(table);
             group.append(scrolling);
-            if (overlap > 0.1) group.append(make('p', 'Kaartvlakken overlappen. De oppervlakten per zone kunnen elkaar gedeeltelijk overlappen.', 'help'));
+            if (overlap) group.append(make('p', 'Kaartvlakken overlappen. De oppervlakten per zone kunnen elkaar gedeeltelijk overlappen.', 'help'));
             if (source) {
                 const notes = distinct(values.filter(item => !item.theme.earlier).map(({ feature }) =>
                     excavationNotes[feature.properties.ZONE_BG?.split('.')[0]]));
                 for (const note of notes) group.append(make('p', note, 'warning'));
             } else {
                 const basisInfo = make('dl', '', 'selected-layer-fields');
-                for (const [label, field] of [['Bodemfunctieklasse uit de toepassingsbron', 'BFK'], ['Ontvangende bodemkwaliteit', 'Ontvang' + result.depth]]) {
-                    const data = distinct(values.map(({ feature }) => mapValue(feature.properties, field)));
+                for (const label of ['Bodemfunctieklasse uit de toepassingsbron', 'Ontvangende bodemkwaliteit']) {
+                    const data = distinct(values.map(({ feature, depth }) => mapValue(feature.properties,
+                        label.startsWith('Bodemfunctie') ? 'BFK' : 'Ontvang' + depth)));
                     if (data.length) basisInfo.append(make('dt', label), make('dd', data.join(' / ')));
                 }
                 if (basisInfo.childElementCount) group.append(basisInfo);
@@ -381,12 +397,13 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         }
         if (uncovered > 0.1) group.append(make('p', 'Geen kaartvlak voor ' + areaText(uncovered) + ' van het werkvak.', 'warning'));
         if (checks) {
-            group.append(lawSection(role, options, checks[0].filter(Boolean)), entry.checks);
+            group.append(lawSection(role, options, checks[0].filter(Boolean), bro), entry.checks);
+            if (bro) group.append(broSection(bro));
         }
         return group;
     }
 
-    function summary(result, options, sourceChecks, destinationChecks) {
+    function summary(result, options, sourceChecks, destinationChecks, bro) {
         const section = make('section', '', 'transfer-summary');
         section.dataset.outcome = result.status;
         section.append(make('h3', 'Samenvatting grondverzet'), make('p', result.title, 'selected-layer-name'), make('p', result.description));
@@ -394,8 +411,7 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         const items = [
             ['Partij voor de vergelijking', result.quality ? result.quality + ' · ' + result.basis.toLowerCase() : 'Nog te bepalen'],
             ['Eis op de toepassingskaart', result.requirements.join(' / ') || 'Nog te bepalen'],
-            ['Herkomst ten opzichte van bestemming', origin.selectedOptions[0].label],
-            ['Gebruik van de toepassingslocatie', use.selectedOptions[0].label],
+            ['Berekende herkomst', options.originInfo.label + (options.originInfo.areas?.length ? ' · ' + options.originInfo.areas.join(', ') : '')],
         ];
         if (options.excavationVolume > 0) items.push(['Te ontgraven bodemvolume', format.format(options.excavationVolume) + ' m³']);
         if (options.volume > 0) items.push(['Toe te passen hoeveelheid grond', format.format(options.volume) + ' m³']);
@@ -409,14 +425,94 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             if (failed.length) section.append(make('p', transferRoles[roles[index]].label + ' · broncontrole onvolledig voor ' +
                 failed.map(item => item.source.label).join(', '), 'warning'));
         }
+        if (bro.error) section.append(make('p', 'BRO-bodemonderzoek kon niet worden gecontroleerd.', 'warning'));
+        else if (bro.studies.some(item => item.concern)) section.append(make('p',
+            'Een BRO-onderzoeksconclusie noemt een mogelijke verhoging of vervolgonderzoek. Controleer het oorspronkelijke rapport voor de herkomst.', 'warning'));
+        else if (bro.studies.length) section.append(make('p', bro.studies.length +
+            (bro.studies.length === 1 ? ' openbaar BRO-onderzoek bij de herkomst. Controleer de bruikbaarheid voor deze partij.' :
+                ' openbare BRO-onderzoeken bij de herkomst. Controleer de bruikbaarheid voor deze partij.'), 'help'));
+        else section.append(make('p', 'Geen relevant openbaar BRO-onderzoek gevonden in deze selectie.', 'help'));
         return section;
+    }
+
+    function makeLabTable(rows, extraClass) {
+        const wrapper = make('div', '', extraClass);
+        wrapper.tabIndex = 0;
+        wrapper.setAttribute('aria-label', 'BRO-grondanalyses');
+        const table = make('table', '', 'policy-table transfer-zone-table');
+        const header = table.createTHead().insertRow();
+        for (const label of labHeaders) {
+            const heading = make('th', label);
+            heading.scope = 'col';
+            header.append(heading);
+        }
+        const body = table.createTBody();
+        for (const record of rows) {
+            const row = body.insertRow();
+            for (const value of labValues(record)) row.insertCell().textContent = value;
+        }
+        wrapper.append(table);
+        return wrapper;
+    }
+
+    function broSection(bro) {
+        const section = make('section', '', 'transfer-follow-up');
+        section.dataset.reportPart = 'bro';
+        section.append(make('h4', 'BRO-bodemonderzoek bij de herkomst'));
+        const rows = bro.studies.flatMap(item => item.rows);
+        const status = bro.error ? 'De openbare BRO-bron kon niet worden geraadpleegd.'
+            : !bro.studies.length ? 'Geen passend BRO-onderzoek gevonden bij het werkvak.'
+            : bro.studies.length + ' geraadpleegd' + (bro.studies.length === 1 ? ' onderzoek' : 'e onderzoeken') +
+                ' · ' + rows.length + ' grondanalyses binnen, deels binnen of zonder eenduidige monsterlocatie.';
+        section.append(make('p', status));
+        if (bro.truncated || bro.failures.length) section.append(make('p',
+            'De BRO-controle is onvolledig. ' + (bro.truncated ? 'Alleen de eerste 16 passende onderzoeken zijn opgevraagd. ' : '') +
+            (bro.failures.length ? bro.failures.length + ' onderzoeksobject(en) konden niet worden gelezen.' : ''), 'warning'));
+        section.append(make('p', 'Beoordeel dekking, monsterdiepte, actualiteit en de rapportconclusie. Losse labwaarden zijn overgenomen uit de bron. Voor een normtoets zijn onder meer de juiste bodemcorrectie en toetsregels nodig.', 'help'));
+        const source = make('p');
+        source.append(link(['PDOK · Milieuhygiënisch bodemonderzoek (SAD)', sadSource]));
+        section.append(source);
+        for (const item of bro.studies) {
+            const detail = make('details', '', 'result-details');
+            const title = [item.id, item.date, item.name].filter(Boolean).join(' · ');
+            detail.append(make('summary', title), make('p', [
+                item.report && 'Rapport ' + item.report,
+                item.quality,
+                item.overlap ? 'Onderzoeksgebied overlapt werkvak' : 'Monster of meetpunt bij werkvak',
+                item.rows.length + ' grondanalyses',
+                item.review === 'ja' ? 'BRO-registratie in onderzoek' : '',
+            ].filter(Boolean).join(' · ')));
+            if (item.concern) detail.append(make('p', 'Mogelijke verhoging of vervolgonderzoek volgens de bronconclusie. Controleer waarop de passage betrekking heeft.', 'warning'));
+            if (item.conclusion) detail.append(make('p', item.conclusion, 'broker-conclusion'));
+            const reference = make('p');
+            reference.append(link(['BRO-bronobject (XML)', sadObject(item.id)]));
+            detail.append(reference);
+            section.append(detail);
+        }
+        if (rows.length) {
+            const analyses = make('details', '', 'result-details');
+            analyses.dataset.reportPart = 'lab-preview';
+            analyses.append(make('summary', 'Meetwaarden bekijken'),
+                makeLabTable(rows.slice(0, 60), 'transfer-zone-scroll bro-lab-table'));
+            if (rows.length > 60) analyses.append(make('p', 'Hier staan de eerste 60 waarden. Download alle ingelezen waarden in Excel.'));
+            section.append(analyses);
+        }
+        return section;
+    }
+
+    function reportAvailability(ready = false, rows = []) {
+        for (const button of reportButtons) button.disabled = !ready;
+        excel.disabled = !rows.length;
+        const technical = element('transfer-tool').querySelector('[name="transfer-report-type"]:checked').value === 'technical';
+        element('transfer-appendix-option').hidden = !technical || !rows.length;
     }
 
     function invalidateReport() {
         revision++;
+        broRequest?.abort();
         running = false;
         report = undefined;
-        print.disabled = true;
+        reportAvailability();
         results.replaceChildren();
         if (step === 'review') goToStep(canContinue() ? 'input' : 'locations');
         updateNavigation();
@@ -428,33 +524,55 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         const current = () => revision === run;
         running = true;
         report = undefined;
-        print.disabled = true;
+        reportAvailability();
         updateNavigation();
         goToStep('review', { focus: true });
         const loading = make('p', 'Kaartvlakken en locatiebronnen controleren…', 'transfer-recap');
         loading.setAttribute('role', 'status');
         results.replaceChildren(loading);
         try {
-            const options = { origin: origin.value, use: use.value, quality: quality.value, volume: volume.valueAsNumber,
-                excavationVolume: excavationVolume.valueAsNumber };
-            const [source, destination] = await Promise.all(roles.map(role => inspect(entries[role], role, options, current)));
+            const startEntries = { ...entries };
+            broRequest?.abort();
+            const controller = new AbortController();
+            broRequest = controller;
+            const broPromise = startEntries.source.municipalities.then(() => {
+                if (!current()) return undefined;
+                const selection = element('transfer-source-depth');
+                const range = ({ BG: [0, 0.5], TL: [0.5, 1], OG: [selection.dataset.policy === 'true' ? 0.5 : 1, 2] })[selection.value] ?? [0, 2];
+                return searchSoil(startEntries.source.geometry, range, controller.signal);
+            });
+            let originInfo;
+            try {
+                originInfo = await resolveTransferOrigin(await areaData('gemeenten'), startEntries.source, startEntries.destination, clip);
+            } catch (error) {
+                if (current()) console.warn(error);
+                originInfo = { status: 'unknown', label: 'Bodembeheergebied niet volledig bepaald' };
+            }
             if (!current()) return;
-            const sourceData = await Promise.all(roles.map(role => entries[role].checkPromise));
+            const options = { origin: originInfo.status, originInfo, quality: quality.value, volume: volume.valueAsNumber,
+                excavationVolume: excavationVolume.valueAsNumber };
+            const [source, destination] = await Promise.all(roles.map(role => inspect(startEntries[role], role, options, current)));
+            if (!current()) return;
+            const [sourceData, bro] = await Promise.all([Promise.all(roles.map(role => startEntries[role].checkPromise)), broPromise]);
             if (!current()) return;
             const [sourceChecks, destinationChecks] = sourceData;
-            const comparison = compareTransfer(source, destination, options);
-            const conclusion = summary(comparison, options, sourceChecks, destinationChecks);
+            let comparison = compareTransfer(source, destination, options);
+            if (comparison.status === 'match' && options.quality === 'map' && bro.studies.some(item => item.concern)) {
+                comparison = { ...comparison, status: 'conditions', title: 'Onderzoeksgegevens bij de herkomst beoordelen',
+                    description: 'De kaartklassen passen bij elkaar. Controleer de BRO-onderzoeksconclusie voordat je de kaartklasse voor deze partij gebruikt.' };
+            }
+            const conclusion = summary(comparison, options, sourceChecks, destinationChecks, bro);
             conclusion.setAttribute('aria-live', 'polite');
-            results.replaceChildren(conclusion, siteCard(source, 'source', options, comparison, sourceChecks),
+            results.replaceChildren(conclusion, siteCard(source, 'source', options, comparison, sourceChecks, bro),
                 siteCard(destination, 'destination', options, comparison, destinationChecks));
             report = {
                 sites: Object.fromEntries(roles.map((role, index) => [role, {
                     geometry: entries[role].geometry, surface: areaText(entries[role].area),
                     parcelLabel: entries[role].parcelLabel, checks: sourceData[index],
                 }])),
-                results,
+                results, bro, rows: bro.studies.flatMap(item => item.rows),
             };
-            print.disabled = false;
+            reportAvailability(true, report.rows);
         } catch (error) {
             if (current()) {
                 console.error(error);
@@ -500,7 +618,7 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
     }
     element('clear-transfer').addEventListener('click', () => {
         for (const role of roles) removeSite(role);
-        for (const field of [origin, use, quality]) field.selectedIndex = 0;
+        quality.selectedIndex = 0;
         for (const field of [volume, excavationVolume, project]) field.value = '';
         cancelAreaPick();
         invalidateReport();
@@ -509,8 +627,11 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         element('parcel-source').focus();
     });
     const depthFields = roles.map(role => element('transfer-' + role + '-depth'));
-    for (const field of [origin, use, quality, volume, excavationVolume, ...depthFields]) field.addEventListener('change', invalidateReport);
+    for (const field of [quality, volume, excavationVolume, ...depthFields]) field.addEventListener('change', invalidateReport);
     project.addEventListener('input', updateNavigation);
+    for (const input of element('transfer-tool').querySelectorAll('[name="transfer-report-type"]')) {
+        input.addEventListener('change', () => reportAvailability(Boolean(report), report?.rows));
+    }
     return { select, beginSelection, cancelSelection: updateLocations, setActive,
         getReport: () => active && report && { ...report, project: project.value.trim() } };
 }

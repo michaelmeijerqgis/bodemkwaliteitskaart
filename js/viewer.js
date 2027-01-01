@@ -6,8 +6,8 @@ import { applicationOutcome, applicationOutcomes } from './application-filter.js
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, loadAttention } from './attention.js?v=33';
-import { installTools } from './location-tools.js?v=35';
-import { installShare } from './share.js?v=35';
+import { installTools } from './location-tools.js?v=36';
+import { installShare } from './share.js?v=36';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -59,12 +59,13 @@ const basemapSelect = element('background');
 const photoLayers = { actueel: 'Actueel_orthoHR', '2020': '2020_ortho25', '2016': '2016_ortho25' };
 let basemap;
 
-function makeBasemap(key = basemapSelect.value) {
+function makeBasemap(key = basemapSelect.value, options = {}) {
     const photo = photoLayers[key];
     const url = photo
         ? `https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/${photo}/EPSG:3857/{z}/{x}/{y}.jpeg`
         : `https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/${key}/EPSG:3857/{z}/{x}/{y}.png`;
     return L.tileLayer(url, {
+        ...options,
         maxNativeZoom: 19,
         maxZoom: 20,
         attribution: photo ? 'Luchtfoto © Beeldmateriaal / PDOK' : 'Topografie © Kadaster / PDOK',

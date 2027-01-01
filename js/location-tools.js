@@ -3,7 +3,7 @@ import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from '.
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=34';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, attentionTitle, loadAttention, naturaDistanceLimit, nearestNatura, naturaBounds } from './attention.js?v=33';
-import { installTransfer, transferRoles } from './transfer.js?v=35';
+import { installTransfer, transferRoles } from './transfer.js?v=36';
 
 const maxArea = 25000000;
 const transferDraw = { 'draw-source': 'source', 'draw-destination': 'destination' };

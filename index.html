@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=35">
+    <link rel="stylesheet" href="css/viewer.css?v=36">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=35"></script>
+    <script type="module" src="js/viewer.js?v=36"></script>
 </head>
 <body>
     <header class="app-header">
@@ -223,20 +223,6 @@
                                             <option value="unknown">Andere klasse of onbekend</option>
                                         </select>
                                     </label>
-                                    <label for="transfer-origin">Herkomst ten opzichte van bestemming
-                                        <select id="transfer-origin">
-                                            <option value="unknown">Nog te bepalen</option>
-                                            <option value="inside">Binnen het aangewezen bodembeheergebied</option>
-                                            <option value="outside">Buiten het aangewezen bodembeheergebied</option>
-                                        </select>
-                                    </label>
-                                    <label for="transfer-use">Gebruik van de bestemming
-                                        <select id="transfer-use">
-                                            <option value="unknown">Nog te bepalen</option>
-                                            <option value="regular">Overig gebruik</option>
-                                            <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
-                                        </select>
-                                    </label>
                                     <label for="transfer-excavation-volume">Te ontgraven bodemvolume (m³, optioneel)
                                         <input id="transfer-excavation-volume" type="number" min="0" step="any" inputmode="decimal">
                                     </label>
@@ -268,9 +254,24 @@
                                 <div class="tool-buttons">
                                     <button id="transfer-back-input" type="button">Gegevens wijzigen</button>
                                     <button id="transfer-fit" type="button">Toon beide locaties</button>
-                                    <button id="transfer-print" class="transfer-primary" type="button" disabled>Grondverzetrapport afdrukken / opslaan als PDF</button>
                                 </div>
-                                <p id="transfer-print-status" class="status" role="status"></p>
+                                <details class="result-details transfer-report-options" open>
+                                    <summary>Rapport samenstellen</summary>
+                                    <fieldset>
+                                        <legend class="sr-only">Rapporttype</legend>
+                                        <label><input type="radio" name="transfer-report-type" value="short" checked> Beknopt grondverzetrapport</label>
+                                        <label><input type="radio" name="transfer-report-type" value="technical"> Technisch grondverzetrapport</label>
+                                        <label id="transfer-appendix-option" hidden><input id="transfer-appendix" type="checkbox"> Volledige BRO-analyseresultaten als bijlage</label>
+                                    </fieldset>
+                                    <div class="tool-buttons">
+                                        <button id="transfer-preview" type="button" disabled>Rapport bekijken</button>
+                                        <button id="transfer-download" class="transfer-primary" type="button" disabled>Download rapport (PDF)</button>
+                                        <button id="transfer-word" type="button" disabled>Download rapport (Word)</button>
+                                        <button id="transfer-excel" type="button" disabled>Analyseresultaten (Excel)</button>
+                                        <button id="transfer-print" type="button" disabled>Afdrukweergave</button>
+                                    </div>
+                                    <p id="transfer-print-status" class="status" role="status"></p>
+                                </details>
                             </div>
                         </div>
                     </section>
@@ -319,6 +320,15 @@
             </aside>
         </section>
     </main>
+    <dialog id="transfer-report-dialog" class="transfer-report-dialog" aria-labelledby="transfer-report-title">
+        <header class="location-header">
+            <h2 id="transfer-report-title">Grondverzetrapport</h2>
+            <form method="dialog"><button type="submit" autofocus>Sluiten</button></form>
+        </header>
+        <p id="transfer-preview-status" class="status" role="status"></p>
+        <div id="transfer-preview-content" class="transfer-preview-content" tabindex="0" aria-label="Rapportvoorbeeld"></div>
+        <a id="transfer-preview-download" class="small-link" download hidden>PDF downloaden</a>
+    </dialog>
     <section id="area-print-sheet" aria-hidden="true" hidden></section>
 </body>
 </html>
