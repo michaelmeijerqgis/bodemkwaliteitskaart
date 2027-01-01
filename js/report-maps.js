@@ -1,5 +1,5 @@
 import { earlierClass } from './policy.js?v=13';
-import { transferRoles } from './transfer.js?v=36';
+import { transferRoles } from './transfer.js?v=36.1';
 
 const boundary = '#722580';
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';

@@ -1,4 +1,4 @@
-import { buildTransferMaps } from './report-maps.js?v=36';
+import { buildTransferMaps } from './report-maps.js?v=36.1';
 import { makePdf, makeWord, makeExcel } from './transfer-files.js?v=36';
 import { labHeaders, labValues } from './bro-soil.js?v=36';
 

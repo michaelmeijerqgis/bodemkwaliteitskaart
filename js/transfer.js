@@ -535,10 +535,12 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             broRequest?.abort();
             const controller = new AbortController();
             broRequest = controller;
-            const broPromise = startEntries.source.municipalities.then(() => {
+            const broPromise = startEntries.source.municipalities.then(municipalities => {
                 if (!current()) return undefined;
-                const selection = element('transfer-source-depth');
-                const range = ({ BG: [0, 0.5], TL: [0.5, 1], OG: [selection.dataset.policy === 'true' ? 0.5 : 1, 2] })[selection.value] ?? [0, 2];
+                const depth = element('transfer-source-depth').value;
+                const onlyNew = municipalities?.length && municipalities.every(({ properties }) =>
+                    mapUsesNew(transitionStatus(properties.code).state, 'ontgraving'));
+                const range = ({ BG: [0, 0.5], TL: [0.5, 1], OG: [onlyNew ? 1 : 0.5, 2] })[depth] ?? [0, 2];
                 return searchSoil(startEntries.source.geometry, range, controller.signal);
             });
             let originInfo;
