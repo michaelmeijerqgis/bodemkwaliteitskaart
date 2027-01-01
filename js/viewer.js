@@ -5,9 +5,9 @@ import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js
 import { applicationOutcome, applicationOutcomes } from './application-filter.js?v=22';
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { signalSources } from './references.js?v=11';
-import { attentionSources, loadAttention } from './attention.js?v=25';
-import { installTools } from './location-tools.js?v=30';
-import { installShare } from './share.js?v=30';
+import { attentionSources, loadAttention } from './attention.js?v=32';
+import { installTools } from './location-tools.js?v=32';
+import { installShare } from './share.js?v=32';
 
 const element = id => document.getElementById(id);
 function make(tag, value, className) {
@@ -647,7 +647,7 @@ function renderSelectedLayer({ theme, hits }, groundClass) {
     if (!hits?.length) return undefined;
     const section = make('details', '', 'result-details');
     const kind = layerSelect.value;
-    const heading = 'Kaartdetails · ' + layerSelect.selectedOptions[0].label;
+    const heading = 'Geselecteerde kaartlaag · ' + layerSelect.selectedOptions[0].label;
     section.append(make('summary', heading));
     if (hits.length > 1) section.append(make('p', 'Op dit punt overlappen meerdere kaartvlakken.', 'warning'));
     const depth = depthSelect.value;
@@ -739,8 +739,7 @@ function renderLocation() {
     const applications = element('application-details');
     const state = activeLocation;
     element('location-panel').hidden = !state;
-    element('location-context').hidden = !state;
-    element('location-guidance').hidden = !state?.municipality;
+    element('location-context').hidden = !state?.municipality;
     element('origin-control').hidden = state?.status?.state !== 'plan';
     element('close-location').hidden = !state;
     element('location-panel').querySelector('.result-toggle').hidden = !state;
@@ -782,6 +781,7 @@ function renderLocation() {
 function showLocation(latlng, name) {
     expandResult(element('location-panel'));
     element('location-content').replaceChildren();
+    element('location-body').scrollTop = 0;
     activeLocation = { latlng, name, boundaryState: 'loading' };
     tools?.pointSignals(latlng);
     locatePolicy(activeLocation);

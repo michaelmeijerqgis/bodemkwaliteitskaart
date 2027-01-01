@@ -2,7 +2,7 @@ import { areaCoverage, areaSignals, containsPoint, geometryBounds, isPolygon, po
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
 import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
 import { signalSources } from './references.js?v=11';
-import { archaeologyMap, attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds, rulesOnMap } from './attention.js?v=25';
+import { attentionSources, attentionTitle, loadAttention, nearestNatura, naturaBounds } from './attention.js?v=32';
 import { installTransfer } from './transfer.js?v=30';
 
 const maxArea = 25000000;
@@ -57,7 +57,6 @@ export function installTools(context) {
     const transferTool = element('transfer-tool');
     const clip = globalThis.polygonClipping;
     let tool;
-    let lastAreaAction = 'start-parcel';
     let pickMode;
     let area;
     let areaReportMaps;
@@ -106,7 +105,7 @@ export function installTools(context) {
         areaTool.hidden = next !== 'area';
         transferTool.hidden = next !== 'transfer';
         element('location-panel').classList.toggle('tool-active', Boolean(next));
-        element('map-tools-title').textContent = next === 'area' ? 'Perceel- en locatiecheck' : 'Grondverzetcheck';
+        element('map-tools-title').textContent = next === 'area' ? 'Locatiecheck' : 'Grondverzetcheck';
     }
 
     function requestParcel(latlng, id) {
@@ -257,22 +256,37 @@ export function installTools(context) {
         container.replaceChildren(make('h3', title), status, list, checked);
 
         let pending = size;
+        let found = 0;
+        let unavailable = 0;
+
         function updateStatus() {
-            status.textContent = pending > 0 ? pending + ' van ' + size + ' kaartbronnen laden…' : '';
+            if (pending) {
+                status.textContent = pending + ' van ' + size + ' kaartbronnen laden…';
+                return;
+            }
+            const lines = [];
+            if (found) lines.push(found + (found === 1 ? ' laag met een signaal of aandachtspunt' : ' lagen met een signaal of aandachtspunt'));
+            else if (unavailable < size) lines.push('Geen treffers in de geraadpleegde lagen');
+            if (unavailable) lines.push(unavailable + (unavailable === 1 ? ' bron niet volledig gecontroleerd' : ' bronnen niet volledig gecontroleerd'));
+            status.textContent = lines.join(' · ');
         }
         updateStatus();
         return {
-            add(row, priority, source) {
-                if (priority) list.append(row);
-                else {
-                    other.append(row);
+            add(row, state, order) {
+                const target = state === 'clear' ? other : list;
+                // Keep hits first, then source errors, in the configured layer order.
+                const position = (state === 'unavailable' ? size : 0) + order;
+                row.dataset.order = position;
+                row.dataset.sourceResult = state;
+                target.insertBefore(row, [...target.children].find(item => Number(item.dataset.order) > position) ?? null);
+                if (state === 'clear') {
                     checked.hidden = false;
                     summary.textContent = 'Gecontroleerde lagen (' + other.childElementCount + ')';
                 }
-                if (source) {
-                    pending--;
-                    updateStatus();
-                }
+                if (state === 'found') found++;
+                if (state === 'unavailable') unavailable++;
+                pending--;
+                updateStatus();
             },
         };
     }
@@ -281,7 +295,7 @@ export function installTools(context) {
         const entries = Object.entries(signalSources);
         const view = sourceResults(container, 'Bodemsignalen', entries.length);
         const highlights = [];
-        const results = await Promise.all(entries.map(async ([key, source]) => {
+        const results = await Promise.all(entries.map(async ([key, source], order) => {
             let hits;
             try {
                 const data = await loadData(key, [source.file]);
@@ -293,19 +307,21 @@ export function installTools(context) {
                 console.error(error);
             }
             const row = make('li');
-            row.append(make('strong', source.label));
+            const header = make('div', '', 'source-result-header');
+            header.append(make('strong', source.label));
+            row.append(header);
             let detail = hits ? 'Geen signaal gevonden in deze bronlaag.' : 'Bronlaag kon niet worden geladen.';
             if (hits?.length) {
                 const count = source.fields ? hits.length + (hits.length === 1 ? ' vlak' : ' vlakken') : featureText(hits.length);
                 detail = count + (geometry ? (source.fields ? ' met overlap in het werkvak' : ' in of op de grens van het vlak')
                     : source.type === 'area' ? ' op deze locatie' : ' binnen 15 m · dichtstbij ' + Math.round(hits[0].distance) + ' m');
                 detail += signalYears(hits);
-                row.append(showLayerButton(key, 'Toon laag', 12));
+                header.append(showLayerButton(key, 'Toon kaartlaag', 12));
                 if (geometry) for (const feature of hits) highlights.push({ feature, color: source.color });
             }
             row.append(make('p', detail));
             if (source.fields && hits?.length) row.append(signalRecords(source, hits));
-            view.add(row, !hits || hits.length > 0, true);
+            view.add(row, !hits ? 'unavailable' : hits.length ? 'found' : 'clear', order);
             return { key, source, hits };
         }));
         if (!current()) return;
@@ -335,18 +351,7 @@ export function installTools(context) {
         const view = sourceResults(container, attentionTitle, entries.length);
         const bounds = geometry ? geometryBounds(geometry) : [...point, ...point];
 
-        const archaeology = make('li');
-        archaeology.append(
-            make('strong', 'Archeologie'),
-            make('p', 'Archeologie is een aparte controle. Bekijk op deze locatie de gemeentelijke zone en de bijbehorende regels voor oppervlakte en graafdiepte.'),
-        );
-        const archaeologyLinks = make('p');
-        archaeologyLinks.append(externalLink('Beleidskaarten Archeologie West-Friesland', archaeologyMap), ' · ',
-            externalLink('Regels op de kaart', rulesOnMap));
-        archaeology.append(archaeologyLinks);
-        view.add(archaeology, true, false);
-
-        return Promise.all(entries.map(async ([key, source]) => {
+        return Promise.all(entries.map(async ([key, source], order) => {
             let hits;
             let nearest;
             let distanceUnavailable = false;
@@ -370,20 +375,21 @@ export function installTools(context) {
             }
             if (!current()) return undefined;
             const row = make('li');
-            row.append(make('strong', source.label), showLayerButton(key, 'Toon kaartlaag', 12));
-            let detail = !hits ? 'Bronlaag kon niet worden geladen.'
-                : geometry ? 'Geen overlap' : 'Geen gebied gevonden op dit punt.';
+            const header = make('div', '', 'source-result-header');
+            header.append(make('strong', source.label), showLayerButton(key, 'Toon kaartlaag', 12));
+            row.append(header);
+            let detail = !hits ? 'Bronlaag kon niet worden geladen.' : 'Geen overlap';
             if (hits?.length) {
                 const names = [...new Set(hits.map(({ properties }) =>
                     [properties.subtype, properties.name].filter(Boolean).join(' · ')).filter(Boolean))];
                 detail = geometry ? 'Overlap met het werkvak' : 'Op deze locatie';
                 if (names.length) detail += ' · ' + names.join(', ');
             } else if (nearest) {
-                detail += (geometry ? '. ' : ' ') + 'Dichtstbijzijnde gebied' + (nearest.name ? ' · ' + nearest.name : '') +
+                detail += '. ' + 'Dichtstbijzijnde gebied' + (nearest.name ? ' · ' + nearest.name : '') +
                     ' · circa ' + (nearest.distance < 1000 ? Math.round(nearest.distance) + ' m'
                         : formatDepth.format(Math.round(nearest.distance / 100) / 10) + ' km') + '.';
             } else if (key === 'natura2000' && hits) {
-                detail += (geometry ? '. ' : ' ') + (distanceUnavailable
+                detail += '. ' + (distanceUnavailable
                     ? 'Afstand kon niet worden bepaald.' : 'Geen gebied gevonden binnen 10 km.');
             }
             row.append(make('p', detail));
@@ -392,7 +398,7 @@ export function installTools(context) {
             links.append(externalLink(source.sourceLabel, source.url));
             if (source.reference) links.append(' · ', externalLink(source.reference.label, source.reference.url));
             row.append(links);
-            view.add(row, !hits || hits.length > 0 || nearest || distanceUnavailable, true);
+            view.add(row, !hits || distanceUnavailable ? 'unavailable' : hits.length || nearest ? 'found' : 'clear', order);
             return { key, source, hits, nearest, distanceUnavailable };
         }));
     }
@@ -545,7 +551,7 @@ export function installTools(context) {
         if (!report) return undefined;
         const results = copyReportResults(report.results);
         for (const sources of results.querySelectorAll('.checked-sources:not([hidden])')) {
-            const names = [...sources.querySelectorAll('li > strong')].map(item => item.textContent);
+            const names = [...sources.querySelectorAll('.source-result-header > strong')].map(item => item.textContent);
             const summary = make('p', 'Zonder treffer · ' + names.join(', '), 'help');
             sources.replaceWith(summary);
         }
@@ -554,7 +560,7 @@ export function installTools(context) {
 
     element('transfer-tools').addEventListener('click', () => setTool('transfer'));
     element('close-map-tools').addEventListener('click', () => {
-        const opener = tool === 'area' ? lastAreaAction : 'transfer-tools';
+        const opener = tool === 'area' ? 'start-parcel' : 'transfer-tools';
         setTool(undefined);
         element(opener).focus();
     });
@@ -597,14 +603,7 @@ export function installTools(context) {
 
     element('pick-parcel').addEventListener('click', startParcelPick);
     element('draw-area').addEventListener('click', startDrawing);
-    element('start-parcel').addEventListener('click', () => {
-        lastAreaAction = 'start-parcel';
-        startParcelPick();
-    });
-    element('start-draw').addEventListener('click', () => {
-        lastAreaAction = 'start-draw';
-        startDrawing();
-    });
+    element('start-parcel').addEventListener('click', startParcelPick);
     element('undo-vertex').addEventListener('click', () => {
         vertices.pop();
         activeSketch();

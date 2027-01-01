@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=31">
+    <link rel="stylesheet" href="css/viewer.css?v=32">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=31"></script>
+    <script type="module" src="js/viewer.js?v=32"></script>
 </head>
 <body>
     <header class="app-header">
@@ -44,7 +44,7 @@
             <dt>De beleidskaart lezen</dt>
             <dd><strong>Toepassing</strong> toont welke kwaliteit de kaart vraagt op de bestemming. <strong>Ontgraving</strong> toont welke kwaliteit je bij het graven kunt verwachten. De viewer kiest per gemeente automatisch de bronkaart. Bij de locatie staat welke bron en diepte zijn gebruikt.</dd>
             <dt>Een perceel of werkvak controleren</dt>
-            <dd>Kies <strong>PDOK-perceel kiezen</strong> of <strong>Teken werkvak</strong>. De locatiecheck vat de kaartlagen samen voor het hele vlak. Onder <strong>Kaartlagen</strong> kun je bodemsignalen en aandachtsgebieden ook zelf aanzetten. Het locatierapport kun je opslaan als PDF.</dd>
+            <dd>Open <strong>Locatiecheck</strong> en klik op een perceel. Binnen dezelfde tool kun je ook een werkvak intekenen. De locatiecheck vat de kaartlagen samen voor het hele vlak. Onder <strong>Kaartlagen</strong> kun je bodemsignalen en aandachtsgebieden ook zelf aanzetten. Het locatierapport kun je opslaan als PDF.</dd>
             <dt>Grondverzet voorbereiden</dt>
             <dd>Open de <strong>Grondverzetcheck</strong> en kies herkomst en bestemming. Selecteer de bodemlagen en vergelijk de verwachte of aangetoonde partijklasse met de toepassingseis. Bekijk de controlepunten per locatie en sla de resultaten desgewenst op als PDF.</dd>
         </dl>
@@ -64,8 +64,7 @@
             </form>
 
             <div class="start-actions tool-buttons" aria-label="Locatie en grondverzet">
-                <button id="start-parcel" type="button">PDOK-perceel kiezen</button>
-                <button id="start-draw" type="button">Teken werkvak</button>
+                <button id="start-parcel" type="button">Locatiecheck</button>
                 <button id="transfer-tools" type="button">Grondverzetcheck</button>
             </div>
 
@@ -119,7 +118,6 @@
                 <details id="attention-controls" class="layer-group">
                     <summary>Aandachtsgebieden overige regelgeving</summary>
                     <div id="attention-options"></div>
-                    <a class="small-link" href="https://kaartviewer.hoorn.nl/?@Beleidskaart_archeologie" target="_blank" rel="noopener">Beleidskaarten Archeologie West-Friesland</a>
                 </details>
                 <details class="layer-group">
                     <summary>Achtergrond en weergave</summary>
@@ -161,7 +159,7 @@
                     <section id="area-tool" hidden>
                         <div class="tool-buttons">
                             <button id="pick-parcel" type="button" aria-pressed="false">PDOK-perceel kiezen</button>
-                            <button id="draw-area" type="button" aria-pressed="false">Teken werkvak</button>
+                            <button id="draw-area" type="button" aria-pressed="false">Werkvak intekenen</button>
                             <button id="undo-vertex" type="button" hidden>Laatste punt weg</button>
                             <button id="finish-area" type="button" hidden>Tekenwerk afronden</button>
                             <button id="cancel-area-pick" type="button" hidden>Annuleren</button>
@@ -250,10 +248,12 @@
                     <button id="close-location" type="button" aria-label="Locatie sluiten" hidden>×</button>
                 </div>
                 <div id="location-body">
-                    <div id="location-context" hidden>
-                        <p id="location-label"></p>
-                        <h3>Beleid op deze locatie</h3>
+                    <div class="location-meta">
                         <div id="municipality-info" aria-live="polite"></div>
+                        <p id="location-label"></p>
+                    </div>
+                    <section id="location-context" class="location-section" hidden>
+                        <h3>Beleid op deze locatie</h3>
                         <div id="origin-control" hidden>
                             <label for="origin">Herkomst van de toe te passen grond</label>
                             <select id="origin">
@@ -264,13 +264,11 @@
                         </div>
                         <div id="application-details"></div>
                         <div id="transition-values" aria-live="polite"></div>
-                    </div>
-                    <div id="location-content" aria-live="polite">
-                        <p>Klik op de kaart of zoek een locatie.</p>
-                    </div>
-                    <div id="point-signals"></div>
-                    <div id="point-attention"></div>
-                    <p id="location-guidance" class="policy-warning" hidden>Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.</p>
+                        <div id="location-content"></div>
+                        <p id="location-guidance" class="policy-warning">Onverharde kinderspeelplaats of moestuincomplex? Controleer de aanvullende regels, waaronder eventuele loodeisen, in het geldende omgevingsplan.</p>
+                    </section>
+                    <section id="point-signals" class="location-section"></section>
+                    <section id="point-attention" class="location-section"></section>
                 </div>
             </aside>
         </section>

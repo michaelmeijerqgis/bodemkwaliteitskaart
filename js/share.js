@@ -1,4 +1,4 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=30';
+import { coordinatesOf, validPoint } from './location-tools.js?v=32';
 import { buildReportMaps, renderReportMap, waitForBackdrop } from './report-maps.js?v=30';
 import { transferRoles } from './transfer.js?v=30';
 
@@ -83,11 +83,13 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         if (transfer) {
             printDetails.append(make('h3', 'Grondverzetcheck'), transfer.results);
         } else if (active) {
-            for (const id of ['municipality-info', 'application-details', 'transition-values', 'location-content', 'point-signals', 'point-attention', 'location-guidance']) {
+            for (const id of ['municipality-info', 'location-context', 'point-signals', 'point-attention']) {
                 const item = element(id);
                 if (item.hidden || !item.textContent.trim()) continue;
                 const copy = item.cloneNode(true);
                 copy.removeAttribute('id');
+                copy.querySelector('#origin-control')?.remove();
+                for (const descendant of copy.querySelectorAll('[id]')) descendant.removeAttribute('id');
                 for (const button of copy.querySelectorAll('button')) button.remove();
                 printDetails.append(copy);
             }
@@ -233,7 +235,10 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
     element('area-print').addEventListener('click', printArea);
     element('transfer-print').addEventListener('click', printTransfer);
     element('share-view').addEventListener('click', copy);
-    element('print-map').addEventListener('click', print);
+    element('print-map').addEventListener('click', event => {
+        event.currentTarget.closest('details').open = false;
+        print();
+    });
 
     async function restore() {
         const state = readHash();

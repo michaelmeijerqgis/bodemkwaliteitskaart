@@ -3,8 +3,6 @@ import { FeatureIndex, distanceToLine } from './geo.js?v=24';
 export const attentionTitle = 'Aandachtsgebieden overige regelgeving';
 const provinceCatalog = 'https://geoapps.noord-holland.nl/kaarten2/interactieve_kaarten.htm';
 const provinceService = 'https://geoservices.noord-holland.nl/ags/rest/services/thematische_services/pnh_thema_omgevingsverordening/MapServer/';
-export const rulesOnMap = 'https://omgevingswet.overheid.nl/regels-op-de-kaart/';
-export const archaeologyMap = 'https://kaartviewer.hoorn.nl/?@Beleidskaart_archeologie';
 const arc = (layer, name) => ({ url: provinceService + layer + '/query', name, arcgis: true });
 
 export const attentionSources = {
