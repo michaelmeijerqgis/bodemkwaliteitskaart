@@ -1,4 +1,5 @@
 import { earlierClass } from './policy.js?v=13';
+import { transferRoles } from './transfer.js?v=34';
 
 const boundary = '#722580';
 const policyLabels = {
@@ -181,4 +182,55 @@ export async function waitForBackdrop(map, backdrop) {
         backdrop.addTo(map);
     });
     return tilesLoaded;
+}
+
+export function buildTransferMaps(make, report, makeBasemap) {
+    const setups = [];
+    function addMap(title, sites, signals) {
+        const card = make('figure', '', 'transfer-report-figure');
+        card.append(make('figcaption', title));
+        const frame = make('div', '', 'transfer-report-map');
+        frame.setAttribute('role', 'img');
+        frame.setAttribute('aria-label', title);
+        const legend = make('ul', '', 'area-report-legend');
+        legend.setAttribute('aria-label', 'Legenda');
+        for (const [role, site] of sites) {
+            const { label, color } = transferRoles[role];
+            legend.append(legendItem(make, { label: label + ' · ' + site.surface, color, type: 'boundary' }));
+        }
+        for (const { source } of signals) legend.append(legendItem(make, source));
+        card.append(frame, legend);
+        setups.push({
+            frame,
+            draw(map) {
+                for (const { source, hits } of signals) {
+                    const { color, dashArray } = source;
+                    L.geoJSON(hits, {
+                        interactive: false,
+                        style: { color, dashArray, weight: 2, fillOpacity: 0.18 },
+                        pointToLayer: (_, latlng) => L.circleMarker(latlng, {
+                            color: '#fff', weight: 1, fillColor: color, fillOpacity: 1, radius: 5,
+                        }),
+                    }).addTo(map);
+                }
+                const outlines = sites.map(([role, { geometry }]) => L.geoJSON(geometry, {
+                    interactive: false, style: { color: transferRoles[role].color, weight: 3, fillOpacity: 0.07 },
+                }).addTo(map));
+                map.fitBounds(L.featureGroup(outlines).getBounds(), { padding: [22, 22], maxZoom: 19, animate: false });
+                L.control.scale({ imperial: false }).addTo(map);
+                return waitForBackdrop(map, makeBasemap('grijs'));
+            },
+        });
+        return card;
+    }
+
+    const sites = Object.entries(report.sites);
+    const overview = addMap('Overzicht herkomst- en toepassingslocatie', sites, []);
+    for (const [role, site] of sites) {
+        const details = report.results.querySelector('[data-role="' + role + '"]');
+        const signals = role === 'source' ? site.checks[0].filter(item => item?.hits?.length) : [];
+        const map = addMap('Kaart ' + transferRoles[role].label.toLowerCase(), [[role, site]], signals);
+        details.querySelector('h3').after(map);
+    }
+    return { overview, setups };
 }

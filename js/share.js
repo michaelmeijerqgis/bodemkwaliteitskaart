@@ -1,6 +1,5 @@
-import { coordinatesOf, validPoint } from './location-tools.js?v=33';
-import { buildReportMaps, renderReportMap, waitForBackdrop } from './report-maps.js?v=30';
-import { transferRoles } from './transfer.js?v=30';
+import { coordinatesOf, validPoint } from './location-tools.js?v=34';
+import { buildReportMaps, buildTransferMaps, renderReportMap } from './report-maps.js?v=34';
 
 const hashKey = 'kaart=';
 const amsterdamDate = new Intl.DateTimeFormat('nl-NL', {
@@ -205,30 +204,10 @@ export function installShare({ element, make, map, makeBasemap, tools, signals, 
         const report = tools.getTransferReport();
         if (!report) return;
         const date = make('p', 'Raadpleegdatum ' + amsterdamDate.format(new Date()));
-        const maps = make('div', '', 'transfer-report-maps');
-        const setups = Object.entries(transferRoles).map(([role, { label, color }]) => {
-            const figure = make('figure');
-            const frame = make('div', '', 'transfer-report-map');
-            frame.setAttribute('role', 'img');
-            frame.setAttribute('aria-label', 'Kaart ' + label.toLowerCase());
-            const point = report.points[role];
-            const [lng, lat] = coordinatesOf(point);
-            figure.append(make('figcaption', label + ' · ' + lat.toFixed(5) + ', ' + lng.toFixed(5)), frame);
-            maps.append(figure);
-            return {
-                frame,
-                draw(reportMap) {
-                    reportMap.setView(point, 16);
-                    L.circleMarker(point, {
-                        color: '#fff', weight: 2, radius: 8, fillColor: color, fillOpacity: 1, interactive: false,
-                    }).addTo(reportMap);
-                    L.control.scale({ imperial: false }).addTo(reportMap);
-                    return waitForBackdrop(reportMap, makeBasemap('grijs'));
-                },
-            };
-        });
+        const { overview, setups } = buildTransferMaps(make, report, makeBasemap);
         const conclusion = report.results.querySelector('.transfer-summary');
-        areaSheet.replaceChildren(make('h2', 'Grondverzetcheck'), date, conclusion, maps, report.results);
+        const project = report.project ? make('p', report.project, 'transfer-report-project') : undefined;
+        areaSheet.replaceChildren(make('h2', 'Grondverzetrapport'), ...[project, date, overview, conclusion, report.results].filter(Boolean));
         showReport(transferPrintStatus, date, setups);
     }
 

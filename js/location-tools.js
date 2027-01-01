@@ -1,11 +1,12 @@
 import { areaCoverage, areaSignals, containsPoint, geometryBounds, isPolygon, polygonArea, summarizeArea, workArea } from './area.js?v=20';
 import { depths, earlierDepthLabel, policyThemes, regionBounds, themes } from './policy.js?v=13';
-import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=27';
+import { fieldForDepth, loadPolicyView, zoneForDepth } from './current-policy.js?v=34';
 import { signalSources } from './references.js?v=11';
 import { attentionSources, attentionTitle, loadAttention, naturaDistanceLimit, nearestNatura, naturaBounds } from './attention.js?v=33';
-import { installTransfer } from './transfer.js?v=30';
+import { installTransfer, transferRoles } from './transfer.js?v=34';
 
 const maxArea = 25000000;
+const transferDraw = { 'draw-source': 'source', 'draw-destination': 'destination' };
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
 const parcelApi = 'https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/collections/perceel/items';
 const formatArea = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 1 });
@@ -70,7 +71,7 @@ export function installTools(context) {
 
 
     map.createPane('work-area').style.zIndex = 430;
-    const transfer = installTransfer(context, { setPickMode, checkSignals, checkAttention });
+    const transfer = installTransfer(context, { cancelAreaPick, checkSignals, checkAttention });
 
     function setPickMode(mode) {
         const wasPickingParcel = pickMode === 'parcel';
@@ -78,10 +79,13 @@ export function installTools(context) {
         if (wasPickingParcel && mode !== 'parcel') parcelRequest?.abort();
         if (wasPickingParcel !== (mode === 'parcel')) setParcelPicking(mode === 'parcel');
         element('cancel-area-pick').hidden = mode !== 'parcel' && mode !== 'draw';
+        const drawingTransfer = Boolean(transferDraw[mode]);
+        transferTool.classList.toggle('is-drawing', drawingTransfer);
+        for (const id of ['transfer-undo', 'transfer-finish', 'transfer-cancel']) element(id).hidden = !drawingTransfer;
         map.getContainer().classList.toggle('map-pick', Boolean(mode));
         const actions = {
             'pick-parcel': 'parcel', 'draw-area': 'draw',
-            'pick-source': 'source', 'pick-destination': 'destination',
+            'pick-source': 'draw-source', 'pick-destination': 'draw-destination',
         };
         for (const [id, name] of Object.entries(actions)) {
             element(id).setAttribute('aria-pressed', String(mode === name));
@@ -132,22 +136,28 @@ export function installTools(context) {
 
     function activeSketch() {
         sketch?.remove();
+        const role = transferDraw[pickMode];
+        const color = transferRoles[role]?.color ?? '#82368b';
         sketch = L.featureGroup(vertices.map(([x, y]) =>
-            L.circleMarker([y, x], { pane: 'work-area', radius: 4, color: '#82368b', interactive: false })));
+            L.circleMarker([y, x], { pane: 'work-area', radius: 4, color, interactive: false })));
         if (vertices.length > 1) {
             sketch.addLayer(L.polyline(vertices.map(([x, y]) => [y, x]), {
-                pane: 'work-area', color: '#82368b', dashArray: '5 3', interactive: false,
+                pane: 'work-area', color, dashArray: '5 3', interactive: false,
             }));
         }
         sketch.addTo(map);
-        element('finish-area').disabled = vertices.length < 3;
-        element('undo-vertex').disabled = !vertices.length;
+        element(role ? 'transfer-finish' : 'finish-area').disabled = vertices.length < 3;
+        element(role ? 'transfer-undo' : 'undo-vertex').disabled = !vertices.length;
+    }
+
+    function areaWithinLimits(geometry) {
+        const [west, south, east, north] = geometryBounds(geometry);
+        return validPoint([west, south]) && validPoint([east, north]) &&
+            east - west <= 0.2 && north - south <= 0.13 && polygonArea(geometry) <= maxArea;
     }
 
     function setArea(geometry, label, id) {
-        const [west, south, east, north] = geometryBounds(geometry);
-        if (!validPoint([west, south]) || !validPoint([east, north]) ||
-            east - west > 0.2 || north - south > 0.13 || polygonArea(geometry) > maxArea) {
+        if (!areaWithinLimits(geometry)) {
             areaHelp.textContent = 'Kies een kleiner vlak binnen de regio. De maximale oppervlakte is 25 km².';
             return false;
         }
@@ -291,7 +301,7 @@ export function installTools(context) {
         };
     }
 
-    async function checkSignals(container, geometry, point, current) {
+    async function checkSignals(container, geometry, point, current, highlightOnMap = false) {
         const entries = Object.entries(signalSources);
         const view = sourceResults(container, 'Bodemsignalen', entries.length);
         const highlights = [];
@@ -317,7 +327,7 @@ export function installTools(context) {
                     : source.type === 'area' ? ' op deze locatie' : ' binnen 15 m · dichtstbij ' + Math.round(hits[0].distance) + ' m');
                 detail += signalYears(hits);
                 header.append(showLayerButton(key, 'Toon kaartlaag', 12));
-                if (geometry) for (const feature of hits) highlights.push({ feature, color: source.color });
+                if (highlightOnMap) for (const feature of hits) highlights.push({ feature, color: source.color });
             }
             row.append(make('p', detail));
             if (source.fields && hits?.length) row.append(signalRecords(source, hits));
@@ -325,7 +335,7 @@ export function installTools(context) {
             return { key, source, hits };
         }));
         if (!current()) return;
-        if (!geometry) return results;
+        if (!highlightOnMap) return results;
         hitLayer?.remove();
         hitLayer = L.featureGroup(highlights.map(({ feature, color }) => L.geoJSON(feature, {
             pane: 'work-area', interactive: false,
@@ -512,7 +522,7 @@ export function installTools(context) {
         const signalPanel = make('section');
         signalPanel.dataset.reportTopic = 'signals';
         areaResult.append(signalPanel);
-        const signalsReady = checkSignals(signalPanel, geometry, undefined, current);
+        const signalsReady = checkSignals(signalPanel, geometry, undefined, current, true);
 
         const attention = make('section');
         attention.dataset.reportTopic = 'attention';
@@ -590,53 +600,69 @@ export function installTools(context) {
         areaHelp.textContent = 'Klik binnen het gewenste kadastrale perceel. De perceelgrenzen zijn indicatief.';
     }
 
-    function startDrawing() {
-        setTool('area');
+    function startDrawing(role) {
+        setTool(role ? 'transfer' : 'area');
         expandResult(workspace);
-        parcelRequest?.abort();
-        vertices = [];
-        setPickMode('draw');
+        cancelAreaPick();
+        setPickMode(role ? 'draw-' + role : 'draw');
         activeSketch();
-        areaHelp.textContent = 'Klik langs de grens van het werkvak en kies daarna Tekenwerk afronden.';
+        if (role) transfer.beginDrawing(role);
+        else areaHelp.textContent = 'Klik langs de grens van het werkvak en kies daarna Tekenwerk afronden.';
     }
 
     element('pick-parcel').addEventListener('click', startParcelPick);
-    element('draw-area').addEventListener('click', startDrawing);
+    element('draw-area').addEventListener('click', () => startDrawing());
     element('start-parcel').addEventListener('click', startParcelPick);
-    element('undo-vertex').addEventListener('click', () => {
+    for (const role of Object.keys(transferRoles)) {
+        element('pick-' + role).addEventListener('click', () => startDrawing(role));
+    }
+    element('transfer-cancel').addEventListener('click', () => {
+        const role = transferDraw[pickMode];
+        cancelAreaPick();
+        transfer.cancelDrawing();
+        element('pick-' + role).focus();
+    });
+    function undoVertex() {
         vertices.pop();
         activeSketch();
-    });
-    element('finish-area').addEventListener('click', () => {
+    }
+    element('undo-vertex').addEventListener('click', undoVertex);
+    element('transfer-undo').addEventListener('click', undoVertex);
+
+    function finishDrawing() {
+        const role = transferDraw[pickMode];
+        const message = role ? element('transfer-help') : areaHelp;
         const geometry = workArea(vertices);
         if (!geometry) {
-            areaHelp.textContent = 'Teken een vlak met minstens drie hoekpunten en zonder kruisende lijnen.';
+            message.textContent = 'Teken een vlak met minstens drie hoekpunten en zonder kruisende lijnen.';
             return;
         }
-        setArea(geometry, 'Ingetekend werkvak');
-        if (area?.geometry !== geometry) return;
-        setPickMode(undefined);
-        sketch?.remove();
-        vertices = [];
-    });
+        if (role) {
+            if (!areaWithinLimits(geometry)) {
+                message.textContent = 'Kies een kleiner vlak binnen de regio. De maximale oppervlakte is 25 km².';
+                return;
+            }
+            transfer.select(role, geometry);
+        } else if (!setArea(geometry, 'Ingetekend werkvak')) return;
+        cancelAreaPick();
+        if (role) element('pick-' + (role === 'source' ? 'destination' : role)).focus();
+    }
+    element('finish-area').addEventListener('click', finishDrawing);
+    element('transfer-finish').addEventListener('click', finishDrawing);
 
     function selectPoint(latlng, name, type) {
-        if (pickMode === 'source' || pickMode === 'destination') {
-            transfer.select(pickMode, latlng, name);
-            setPickMode(undefined);
-            return;
-        }
-        if (tool === 'transfer') return;
-        if (pickMode === 'draw' && !type) {
+        const role = transferDraw[pickMode];
+        if ((pickMode === 'draw' || role) && !type) {
             const point = coordinatesOf(latlng);
             if (vertices.length >= 120) {
-                areaHelp.textContent = 'Het werkvak heeft 120 hoekpunten. Rond de tekening af.';
+                (role ? element('transfer-help') : areaHelp).textContent = 'Het werkvak heeft 120 hoekpunten. Rond de tekening af.';
             } else if (validPoint(point) && point.join() !== vertices.at(-1)?.join()) {
                 vertices.push(point);
                 activeSketch();
             }
             return;
         }
+        if (tool === 'transfer') return;
         if (pickMode === 'parcel' || type === 'perceel') {
             setTool('area');
             if (pickMode !== 'parcel') cancelAreaPick();

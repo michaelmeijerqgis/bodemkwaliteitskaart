@@ -6,12 +6,12 @@
     <title>Bodemkwaliteitskaart Noord-Holland Noord</title>
     <link rel="stylesheet" href="css/leaflet.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
-    <link rel="stylesheet" href="css/viewer.css?v=32">
+    <link rel="stylesheet" href="css/viewer.css?v=34">
     <script src="js/leaflet.js" defer></script>
     <script src="js/leaflet-measure.js" defer></script>
     <script src="data/layers.js?v=4" defer></script>
     <script src="js/vendor/polygon-clipping.js?v=0.15.7" defer></script>
-    <script type="module" src="js/viewer.js?v=33"></script>
+    <script type="module" src="js/viewer.js?v=34"></script>
 </head>
 <body>
     <header class="app-header">
@@ -46,7 +46,7 @@
             <dt>Een perceel of werkvak controleren</dt>
             <dd>Open <strong>Locatiecheck</strong> en klik op een perceel. Binnen dezelfde tool kun je ook een werkvak intekenen. De locatiecheck vat de kaartlagen samen voor het hele vlak. Onder <strong>Kaartlagen</strong> kun je bodemsignalen en aandachtsgebieden ook zelf aanzetten. Het locatierapport kun je opslaan als PDF.</dd>
             <dt>Grondverzet voorbereiden</dt>
-            <dd>Open de <strong>Grondverzetcheck</strong> en kies herkomst en bestemming. Selecteer de bodemlagen en vergelijk de verwachte of aangetoonde partijklasse met de toepassingseis. Bekijk de controlepunten per locatie en sla de resultaten desgewenst op als PDF.</dd>
+            <dd>Open de <strong>Grondverzetcheck</strong> en teken de herkomst- en toepassingslocatie in. Selecteer de bodemlagen en vergelijk de verwachte of aangetoonde partijklasse met de toepassingseis. Bekijk de controlepunten per locatie en sla de resultaten desgewenst op als PDF.</dd>
         </dl>
         <p class="help-dialog-note">Gebruik de uitkomsten als eerste indicatie. Controleer vóór uitvoering de voorwaarden voor de locatie en welk bewijsmiddel je voor de partij kunt gebruiken.</p>
     </dialog>
@@ -175,16 +175,19 @@
                     <section id="transfer-tool" hidden>
                         <ol class="transfer-steps" aria-label="Stappen grondverzetcheck">
                             <li id="transfer-step-source" aria-current="step">Herkomst</li>
-                            <li id="transfer-step-destination">Bestemming</li>
+                            <li id="transfer-step-destination">Toepassingslocatie</li>
                             <li id="transfer-step-compare">Vergelijken</li>
                         </ol>
                         <div class="tool-buttons">
-                            <button id="pick-source" type="button" aria-pressed="false">Kies herkomst</button>
-                            <button id="pick-destination" type="button" aria-pressed="false">Kies bestemming</button>
+                            <button id="pick-source" type="button" aria-pressed="false">Teken herkomst in</button>
+                            <button id="pick-destination" type="button" aria-pressed="false">Teken toepassingslocatie in</button>
+                            <button id="transfer-undo" type="button" hidden>Laatste punt weg</button>
+                            <button id="transfer-finish" type="button" hidden>Tekenwerk afronden</button>
+                            <button id="transfer-cancel" type="button" hidden>Annuleren</button>
                             <button id="clear-transfer" type="button" hidden>Locaties wissen</button>
                         </div>
                         <p class="help">Indicatie voor het regulier toepassen van grond op de landbodem.</p>
-                        <p id="transfer-help" class="help" role="status">Wijs herkomst en bestemming aan of gebruik de zoekbalk.</p>
+                        <p id="transfer-help" class="help" role="status">Teken beide werkvakken op de kaart. Gebruik de zoekbalk om naar een locatie te gaan.</p>
                         <div id="transfer-fields" hidden>
                             <div class="transfer-fields">
                                 <label for="transfer-source-depth">Bodemlaag bij ontgraven
@@ -216,7 +219,13 @@
                                         <option value="sensitive">Onverharde kinderspeelplaats of moestuincomplex</option>
                                     </select>
                                 </label>
-                                <label for="transfer-volume">Hoeveelheid grond (m³, optioneel)
+                                <label for="transfer-project">Projectnaam of kenmerk (optioneel)
+                                    <input id="transfer-project" type="text" maxlength="120">
+                                </label>
+                                <label for="transfer-excavation-volume">Te ontgraven bodemvolume (m³, optioneel)
+                                    <input id="transfer-excavation-volume" type="number" min="0" step="any" inputmode="decimal">
+                                </label>
+                                <label for="transfer-volume">Toe te passen hoeveelheid grond (m³, optioneel)
                                     <input id="transfer-volume" type="number" min="0" step="any" inputmode="decimal">
                                 </label>
                             </div>

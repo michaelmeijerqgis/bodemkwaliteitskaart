@@ -10,14 +10,15 @@ export function zoneForDepth(properties, depth) {
     return (depth === 'OG' && properties.ZONE_OG) || properties.ZONE_BG;
 }
 
-export async function loadPolicyView(kind, areaData, today) {
+export async function loadPolicyView(kind, areaData, today, { newerSource, bounds } = {}) {
     const pair = policyThemes[kind];
     const earlier = themes[pair.earlier];
     const newer = themes[pair.newer];
     const [municipalities, oldData] = await Promise.all([areaData('gemeenten'), areaData(earlier.source)]);
-    const switched = municipalities.features.filter(feature =>
+    const candidates = bounds ? municipalities.index.visible(bounds) : municipalities.features;
+    const switched = candidates.filter(feature =>
         mapUsesNew(transitionStatus(feature.properties.code, today).state, kind));
-    const newData = switched.length ? await areaData(newer.source) : undefined;
+    const newData = switched.length ? await areaData(newerSource ?? newer.source) : undefined;
     const mask = new FeatureIndex(switched);
     const clip = globalThis.polygonClipping;
     if (newData && !clip) throw new Error('Ruimtelijke kaartselectie is niet beschikbaar.');

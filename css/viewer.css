@@ -248,6 +248,7 @@ button[type=submit] { color: white; background: var(--accent); border-color: var
 .signal-record { margin-top: 6px; padding: 4px 8px; border-left: 2px solid var(--line); background: var(--surface); }
 .signal-record .selected-layer-fields { margin: 3px 0; }
 button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
+.map-tools .is-drawing :is(#transfer-fields, #transfer-results) { display: none; }
 .transfer-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -274,13 +275,15 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
 .transfer-follow-up { margin-top: 12px; }
 .transfer-check-list { margin: 0; padding-inline-start: 20px; }
 .transfer-check-list li + li { margin-top: 4px; }
-.transfer-location[data-role="source"] { border-top-color: #82368b; }
-.transfer-location[data-role="destination"] { border-top-color: #006847; }
-.transfer-location { border-top: 1px solid var(--line); margin-top: 9px; }
-.transfer-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
-.transfer-report-maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5mm; margin: 4mm 0; break-inside: avoid; }
-.transfer-report-maps figure { margin: 0; }
-.transfer-report-maps figcaption { margin-bottom: 1mm; font-weight: 650; }
+.transfer-site { margin: 14px 0 0; padding: 8px 0 0; border-top: 3px solid #82368b; }
+.transfer-site[data-role="destination"] { border-color: #006847; }
+.transfer-site h4 { margin: 9px 0 4px; font-size: 0.9rem; }
+.transfer-zone-scroll { overflow-x: auto; }
+.transfer-zone-table { min-width: 580px; }
+.transfer-zone-table thead { background: var(--surface); }
+.transfer-report-project { font-weight: 650; }
+.transfer-report-figure { margin: 4mm 0; break-inside: avoid; }
+.transfer-report-figure figcaption { margin-bottom: 1mm; font-weight: 650; }
 .transfer-report-map { height: 57mm; border: 1px solid var(--line); background: #e5ebe8; }
 .transfer-steps { display: flex; flex-wrap: wrap; gap: 5px 16px; padding-left: 18px; margin: 8px 0; }
 .transfer-steps li { padding-right: 5px; color: var(--muted); }
@@ -295,7 +298,7 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
 }
 
 @media (max-width: 430px) {
-    .transfer-comparison, .transfer-fields { grid-template-columns: 1fr; }
+    .transfer-fields { grid-template-columns: 1fr; }
 }
 
 @media print {
@@ -350,6 +353,9 @@ button.small-action { min-height: 26px; padding: 1px 6px; margin-left: 7px; }
         padding-top: 5mm;
         font-size: 10pt;
     }
-    #area-print-sheet h2, #area-print-sheet h3, #area-print-sheet summary { break-after: avoid; }
+    #area-print-sheet :is(h2, h3, h4, summary) { break-after: avoid; }
+    #area-print-sheet .transfer-zone-scroll { overflow: visible; }
+    #area-print-sheet .transfer-zone-table { min-width: 0; }
+    #area-print-sheet .transfer-site { break-before: page; }
     #area-print-sheet tr, #area-print-sheet .signal-summary > li, #area-print-sheet .signal-record { break-inside: avoid; }
 }
