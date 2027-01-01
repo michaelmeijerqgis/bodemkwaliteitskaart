@@ -92,10 +92,13 @@ function wrap(text, size, limit) {
     return lines.length ? lines : [''];
 }
 
+const columnWidths = (item, width) => item.summary ? [width * .31, width * .69]
+    : item.headers.map(() => width / item.headers.length);
+
 export function makePdf(blocks) {
     const pages = [];
     const images = [];
-    let page, y;
+    let page, annotations, y;
     const number = value => value.toFixed(2);
     function write(text, x, top, size, bold) {
         const color = bold ? '0.42 0.20 0.47' : '0.16 0.15 0.17';
@@ -103,7 +106,8 @@ export function makePdf(blocks) {
     }
     function newPage() {
         page = [];
-        pages.push(page);
+        annotations = [];
+        pages.push({ commands: page, annotations });
         page.push(`0.54 0.75 0.21 rg 0 ${sheetHeight - 33} ${sheetWidth} 3 re f`);
         write('Omgevingsdienst Noord-Holland Noord', margin, 24, 10, true);
         write('Pagina ' + pages.length, sheetWidth - 83, sheetHeight - 24, 8, false);
@@ -112,42 +116,64 @@ export function makePdf(blocks) {
     function ensure(height) {
         if (y + height > sheetHeight - 45) newPage();
     }
-    function paragraph(text, size, bold, after) {
+    function paragraph(text, size, bold, after, url) {
         const lines = wrap(text, size, width);
         ensure(Math.min(52, lines.length * (size + 4) + after));
         for (const line of lines) {
             ensure(size + 5);
             write(line, margin, y, size, bold);
+            if (url) annotations.push({ url, rect: [margin, sheetHeight - y - 3,
+                margin + estimate(line, size), sheetHeight - y + size].map(number).join(' ') });
             y += size + 4;
         }
         y += after;
     }
-    function headerRow(rows, columns, bold) {
-        const available = width / columns;
-        const cells = rows.map(cell => wrap(cell, 8, available - 11));
-        const count = Math.max(...cells.map(cell => cell.length));
-        const height = count * 11 + 6;
-        ensure(height);
-        page.push(`${bold ? '0.95 0.91 0.96' : '0.99 0.98 0.99'} rg ${margin} ${number(sheetHeight - y - height + 5)} ${number(width)} ${height} re f`);
-        for (const [index, cell] of cells.entries()) {
-            cell.forEach((text, line) => write(text, margin + 4 + available * index, y + line * 11, 8, bold));
-        }
-        y += height;
-    }
     newPage();
     for (const item of blocks) {
-        if (item.type === 'heading') paragraph(item.text, item.level <= 2 ? 15 : 11, true, 6);
-        else if (item.type === 'text') paragraph(item.text, 10, item.bold, 4);
+        if (item.type === 'heading') {
+            if (item.chapter === 'page' && y > 55) newPage();
+            ensure(56);
+            paragraph(item.text, item.title ? 25 : item.chapter ? 16 : 11, true, item.chapter || item.title ? 8 : 3);
+        } else if (item.type === 'text') {
+            if (item.text) paragraph(item.text, item.bold ? 13 : 10, item.bold, 4);
+            for (const { url, label } of item.links ?? []) paragraph(label, 9, true, 1, url);
+        }
         else if (item.type === 'table') {
-            const columns = item.headers.length;
-            headerRow(item.headers, columns, true);
-            for (const row of item.rows) {
-                const height = Math.max(...row.map(cell => wrap(cell, 8, width / columns - 11).length)) * 11 + 6;
-                if (y + height > sheetHeight - 45) {
-                    newPage();
-                    headerRow(item.headers, columns, true);
+            const columns = columnWidths(item, width);
+            const size = item.summary ? 9 : 8;
+            const lineHeight = size + 3;
+            const layout = cells => cells.map((cell, index) => wrap(cell, size, columns[index] - 14));
+            const header = layout(item.headers);
+            function drawRow(cells, start, count, header = false, even = false) {
+                const height = count * lineHeight + 8;
+                const shade = header ? '0.91 0.86 0.93' : even ? '0.96 0.95 0.97' : '1 1 1';
+                page.push(`${shade} rg ${margin} ${number(sheetHeight - y - height + 6)} ${number(width)} ${height} re f`);
+                let x = margin;
+                cells.forEach((lines, index) => {
+                    lines.slice(start, start + count).forEach((line, at) =>
+                        write(line, x + 5, y + at * lineHeight, size, header || (item.summary && index === 0)));
+                    x += columns[index];
+                });
+                y += height;
+            }
+            const headerLines = Math.max(...header.map(lines => lines.length));
+            ensure((headerLines + 1) * lineHeight + 16);
+            drawRow(header, 0, headerLines, true);
+            for (const [index, row] of item.rows.entries()) {
+                const cells = layout(row);
+                const lines = Math.max(...cells.map(cell => cell.length));
+                let start = 0;
+                while (start < lines) {
+                    const room = Math.floor((sheetHeight - 45 - y - 8) / lineHeight);
+                    if (room < 1 || (start === 0 && room < lines && y > 200 && lines < 30)) {
+                        newPage();
+                        drawRow(header, 0, headerLines, true);
+                        continue;
+                    }
+                    const count = Math.min(room, lines - start);
+                    drawRow(cells, start, count, false, index % 2 === 0);
+                    start += count;
                 }
-                headerRow(row, columns, false);
             }
             y += 7;
         } else if (item.type === 'image') {
@@ -169,10 +195,15 @@ export function makePdf(blocks) {
         objects.push(`<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${image.hex.length} >>\nstream\n${image.hex}\nendstream`);
         return '/Im' + (i + 1) + ' ' + ref + ' 0 R';
     });
-    const children = pages.map(commands => {
+    const children = pages.map(({ commands, annotations }) => {
         const stream = commands.join('\n') + '\n';
+        const refs = annotations.map(({ url, rect }) => {
+            const ref = objects.length;
+            objects.push(`<< /Type /Annot /Subtype /Link /Rect [${rect}] /Border [0 0 0] /A << /S /URI /URI <${textHex(url)}> >> >>`);
+            return ref + ' 0 R';
+        });
         const ref = objects.length;
-        objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${sheetWidth} ${sheetHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${imageRefs.join(' ')} >> >> /Contents ${ref + 1} 0 R >>`,
+        objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${sheetWidth} ${sheetHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${imageRefs.join(' ')} >> >> /Contents ${ref + 1} 0 R /Annots [${refs.join(' ')}] >>`,
             `<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
         return ref + ' 0 R';
     });
@@ -198,8 +229,8 @@ function contentTypes(part, content, image = '') {
     return xmlDecl + `<Types xmlns="${types}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
         <Default Extension="xml" ContentType="application/xml"/>${image}<Override PartName="/${part}" ContentType="${content}"/></Types>`;
 }
-function paragraphXml(text, style = '') {
-    return `<w:p><w:r>${style ? '<w:rPr>' + style + '</w:rPr>' : ''}<w:t xml:space="preserve">${xml(text)}</w:t></w:r></w:p>`;
+function paragraphXml(text, style = '', properties = '') {
+    return `<w:p>${properties ? '<w:pPr>' + properties + '</w:pPr>' : ''}<w:r>${style ? '<w:rPr>' + style + '</w:rPr>' : ''}<w:t xml:space="preserve">${xml(text)}</w:t></w:r></w:p>`;
 }
 
 export function makeWord(blocks) {
@@ -214,23 +245,35 @@ export function makeWord(blocks) {
             const cy = Math.round(cx * item.height / item.width);
             files['word/media/' + name] = item.bytes;
             links.push(relationship('rId' + id, 'image', 'media/' + name));
-            body.push(paragraphXml(item.title, '<w:b/>'), `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/>
+            body.push(paragraphXml(item.title, '<w:b/>', '<w:keepNext/>'), `<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/>
                 <wp:docPr id="${id}" name="${name}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
                 <pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>
                 <pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
                 <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
                 </pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`, paragraphXml(item.legend));
         } else if (item.type === 'table') {
-            const columns = item.headers.length;
-            const cell = (text, header) => `<w:tc><w:tcPr><w:tcW w="${Math.floor(9800 / columns)}" w:type="dxa"/></w:tcPr>${paragraphXml(text, header ? '<w:b/>' : '')}</w:tc>`;
+            const columns = columnWidths(item, 9800).map(Math.floor);
+            const cell = (text, index, header, even) => `<w:tc><w:tcPr><w:tcW w="${columns[index]}" w:type="dxa"/>
+                <w:shd w:val="clear" w:fill="${header ? 'EBDEEF' : even ? 'F5F2F6' : 'FFFFFF'}"/></w:tcPr>${paragraphXml(text,
+                header || (item.summary && index === 0) ? '<w:b/>' : '', '<w:spacing w:before="45" w:after="45"/>')}</w:tc>`;
             body.push('<w:tbl><w:tblPr><w:tblBorders><w:bottom w:val="single" w:sz="6" w:color="DDD3E2"/></w:tblBorders></w:tblPr><w:tblGrid>' +
-                '<w:gridCol/>'.repeat(columns) + '</w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr>' +
-                item.headers.map(text => cell(text, true)).join('') + '</w:tr>' +
-                item.rows.map(row => '<w:tr>' + row.map(text => cell(text, false)).join('') + '</w:tr>').join('') + '</w:tbl>');
+                columns.map(width => `<w:gridCol w:w="${width}"/>`).join('') + '</w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr>' +
+                item.headers.map((text, index) => cell(text, index, true)).join('') + '</w:tr>' +
+                item.rows.map((row, i) => '<w:tr>' + row.map((text, index) => cell(text, index, false, i % 2 === 0)).join('') +
+                    '</w:tr>').join('') + '</w:tbl>');
         } else {
-            const style = item.type === 'heading' ? '<w:b/><w:color w:val="82368B"/><w:sz w:val="28"/>'
+            const style = item.type === 'heading' ? `<w:b/><w:color w:val="6D3077"/><w:sz w:val="${item.title ? 46 : item.chapter ? 32 : 24}"/>`
                 : item.bold ? '<w:b/>' : '';
-            body.push(paragraphXml(item.text, style));
+            const properties = item.type === 'heading' ? '<w:keepNext/>' +
+                (item.chapter === 'page' ? '<w:pageBreakBefore/>' : '') +
+                (item.chapter ? '<w:outlineLvl w:val="0"/>' : '') : '';
+            if (item.text) body.push(paragraphXml(item.text, style, properties));
+            for (const { url, label } of item.links ?? []) {
+                const id = 'rId' + (links.length + 1);
+                links.push(`<Relationship Id="${id}" Type="${office}/hyperlink" Target="${xml(url)}" TargetMode="External"/>`);
+                body.push(`<w:p><w:hyperlink r:id="${id}"><w:r><w:rPr><w:color w:val="623373"/><w:u w:val="single"/></w:rPr>
+                    <w:t xml:space="preserve">${xml(label)}</w:t></w:r></w:hyperlink></w:p>`);
+            }
         }
     }
     files['[Content_Types].xml'] = contentTypes('word/document.xml',

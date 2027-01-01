@@ -4,7 +4,8 @@ import { applicationOutcome, applicationOutcomes } from './application-filter.js
 import { applicationGuidance } from './application-guidance.js?v=19';
 import { mapUsesNew, transitionStatus } from './transition.js?v=27';
 import { resolveTransferOrigin } from './transfer-origin.js?v=36';
-import { labHeaders, labValues, sadObject, sadSource, searchSoil } from './bro-soil.js?v=36';
+import { labHeaders, labValues, sadObject, sadSource, searchSoil } from './bro-soil.js?v=37';
+import { assessBroStudies, assessmentSource, correctionSource, localProofSource } from './bro-assessment.js?v=37';
 import { areaCoverage, geometryBounds, polygonArea, summarizeArea } from './area.js?v=20';
 
 export const transferRoles = {
@@ -304,10 +305,13 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             if (checks.some(({ hits }) => hits?.length)) add('Treffers in de bronlagen',
                 'Controleer de bodemhistorie, onderzoeksgegevens en eventuele maatregelen voor de geplande graafdiepte. Gebruik deze gegevens om te bepalen of de verwachte kaartklasse voor deze partij bruikbaar is.',
                 links.investigation);
-            if (bro?.studies.length) add('Bruikbaarheid van bestaand onderzoek',
+            if (bro?.assessment.higher) add('Partijkeuring vóór toepassing',
+                'De onderzoeksgegevens wijzen op een hogere klasse dan de ontgravingskaart. Laat de partij eerst keuren om de kwaliteit voor toepassing aan te tonen. Is er al een geldige partijkeuring of een onderzoek met een erkende strategie voor deze partij? Controleer of dat als zelfstandig bewijsmiddel geldt. Beoordeel de regels voor het graven afzonderlijk.',
+                ['Regionale nota bodembeheer', localProofSource], links.evidence);
+            else if (bro?.studies.length) add('Bruikbaarheid van bestaand onderzoek',
                 'Controleer of onderzoek, boorpunten, monsterdiepten en stoffenpakket representatief zijn voor de te ontgraven partij. Laat beoordelen of een milieuverklaring op basis van bestaand onderzoek mogelijk is of een partijkeuring nodig is.',
                 links.evidence);
-            add('Kwaliteit van de vrijkomende partij', options.quality === 'map'
+            if (!bro?.assessment.higher) add('Kwaliteit van de vrijkomende partij', options.quality === 'map'
                 ? 'Ga na of de bodemkwaliteitskaart als grondslag voor een milieuverklaring kan dienen en welk vooronderzoek of aanvullend onderzoek nodig is.'
                 : 'Controleer of de milieuverklaring betrekking heeft op deze partij en of de relevante stoffen en deelpartijen zijn beoordeeld.', links.evidence);
         } else {
@@ -403,35 +407,55 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         return group;
     }
 
-    function summary(result, options, sourceChecks, destinationChecks, bro) {
+    function resultTable(headers, rows, className = '') {
+        const table = make('table', '', 'policy-table ' + className);
+        const head = table.createTHead().insertRow();
+        for (const label of headers) {
+            const cell = make('th', label);
+            cell.scope = 'col';
+            head.append(cell);
+        }
+        const body = table.createTBody();
+        for (const values of rows) {
+            const row = body.insertRow();
+            for (const value of values) row.insertCell().append(value || '—');
+        }
+        return table;
+    }
+
+    function summary(result, options, source, sourceChecks, destinationChecks, bro) {
         const section = make('section', '', 'transfer-summary');
         section.dataset.outcome = result.status;
         section.append(make('h3', 'Samenvatting grondverzet'), make('p', result.title, 'selected-layer-name'), make('p', result.description));
-        const values = make('dl', '', 'selected-layer-fields');
+        const strongest = bro.assessment.evidence[0];
+        const broFinding = strongest
+            ? (strongest.firm ? 'Hogere klasse dan de kaart' : 'Mogelijk hogere klasse. Controleer het rapport') +
+                ' · ' + strongest.label + ' · ' + strongest.field + ' · ' + (strongest.report || strongest.id)
+            : bro.error ? 'BRO-bron kon niet worden geraadpleegd'
+            : bro.studies.some(item => item.concern) ? 'Onderzoeksconclusie met aandachtspunt'
+            : bro.studies.length ? 'Onderzoek beschikbaar. Zie hoofdstuk BRO-bodemonderzoek voor de beoordeling.'
+            : 'Geen passend openbaar onderzoek gevonden';
         const items = [
-            ['Partij voor de vergelijking', result.quality ? result.quality + ' · ' + result.basis.toLowerCase() : 'Nog te bepalen'],
-            ['Eis op de toepassingskaart', result.requirements.join(' / ') || 'Nog te bepalen'],
+            ['Verwachte ontgravingsklasse', distinct(source?.values?.map(item => item.labels[2]) ?? []).join(' / ') || 'Nog te bepalen'],
+            ['Bevinding uit BRO', broFinding],
+            ['Vervolg voor toepassing', result.status === 'blocked' ? 'Partijkeuring vóór toepassing' :
+                result.quality ? result.quality + ' · ' + result.basis.toLowerCase() : 'Partijklasse aantonen en beoordelen'],
+            ['Toepassingseis op de kaart', result.requirements.join(' / ') || 'Nog te bepalen'],
             ['Berekende herkomst', options.originInfo.label + (options.originInfo.areas?.length ? ' · ' + options.originInfo.areas.join(', ') : '')],
         ];
         if (options.excavationVolume > 0) items.push(['Te ontgraven bodemvolume', format.format(options.excavationVolume) + ' m³']);
         if (options.volume > 0) items.push(['Toe te passen hoeveelheid grond', format.format(options.volume) + ' m³']);
-        for (const [label, value] of items) values.append(make('dt', label), make('dd', value));
-        section.append(values);
         for (const [index, checks] of [sourceChecks, destinationChecks].entries()) {
             const hits = checks.flat().filter(item => item?.hits?.length || item?.nearest);
-            if (hits.length) section.append(make('p', transferRoles[roles[index]].label + ' · ' +
-                hits.map(item => item.source.label).join(', '), 'warning'));
+            if (hits.length) items.push(['Aandachtspunten ' + transferRoles[roles[index]].label.toLowerCase(),
+                hits.map(item => item.source.label).join(', ')]);
+        }
+        section.append(resultTable(['Onderdeel', 'Uitkomst'], items, 'transfer-summary-table'));
+        for (const [index, checks] of [sourceChecks, destinationChecks].entries()) {
             const failed = checks.flat().filter(item => item && (!item.hits || item.distanceUnavailable));
             if (failed.length) section.append(make('p', transferRoles[roles[index]].label + ' · broncontrole onvolledig voor ' +
                 failed.map(item => item.source.label).join(', '), 'warning'));
         }
-        if (bro.error) section.append(make('p', 'BRO-bodemonderzoek kon niet worden gecontroleerd.', 'warning'));
-        else if (bro.studies.some(item => item.concern)) section.append(make('p',
-            'Een BRO-onderzoeksconclusie noemt een mogelijke verhoging of vervolgonderzoek. Controleer het oorspronkelijke rapport voor de herkomst.', 'warning'));
-        else if (bro.studies.length) section.append(make('p', bro.studies.length +
-            (bro.studies.length === 1 ? ' openbaar BRO-onderzoek bij de herkomst. Controleer de bruikbaarheid voor deze partij.' :
-                ' openbare BRO-onderzoeken bij de herkomst. Controleer de bruikbaarheid voor deze partij.'), 'help'));
-        else section.append(make('p', 'Geen relevant openbaar BRO-onderzoek gevonden in deze selectie.', 'help'));
         return section;
     }
 
@@ -468,11 +492,49 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
         if (bro.truncated || bro.failures.length) section.append(make('p',
             'De BRO-controle is onvolledig. ' + (bro.truncated ? 'Alleen de eerste 16 passende onderzoeken zijn opgevraagd. ' : '') +
             (bro.failures.length ? bro.failures.length + ' onderzoeksobject(en) konden niet worden gelezen.' : ''), 'warning'));
-        section.append(make('p', 'Beoordeel dekking, monsterdiepte, actualiteit en de rapportconclusie. Losse labwaarden zijn overgenomen uit de bron. Voor een normtoets zijn onder meer de juiste bodemcorrectie en toetsregels nodig.', 'help'));
+        const { evidence, higher } = bro.assessment;
+        if (evidence.length) {
+            section.append(make('h4', 'Vergelijking met de verwachte ontgravingsklasse'));
+            if (higher) section.append(make('p',
+                'Partijkeuring vóór toepassing. De kaartklasse en het bestaande bodemonderzoek bieden voor dit werkvak samen onvoldoende grondslag voor toepassing.', 'warning'));
+            const container = make('div', '', 'transfer-zone-scroll');
+            container.append(resultTable(['Rapport / monster', 'Diepte en ligging', 'BRO-bevinding', 'Kaartklasse'], evidence.map(item => [
+                [item.report || item.id, item.sample, item.points].filter(Boolean).join(' · '),
+                item.depth + ' · ' + item.fit,
+                (item.firm ? 'Hoger dan de kaart' : 'Mogelijk hoger') + ' · ' + item.label + ' · ' + item.field +
+                    (item.substance ? ' · gemeten ' + format.format(item.measured) + ' mg/kg ds' : ''),
+                item.expected,
+            ]), 'transfer-zone-table'));
+            section.append(container);
+        } else if (bro.studies.length) {
+            section.append(make('p', 'Met de beschikbare gegevens is geen hogere klasse dan de kaart aangetoond. Beoordeel het oorspronkelijke rapport en de dekking voor het werkvak.'));
+        }
+        section.append(make('p', 'De automatische vergelijking gebruikt herleidbare kwaliteitsklassen uit de rapportconclusie en een selectie metalen met voldoende gegevens voor bodemtypecorrectie. Zij geeft een indicatie per stof of monster. De definitieve beoordeling vraagt het volledige stoffenpakket, representatieve monsters, dekking en actualiteit.', 'help'));
         const source = make('p');
-        source.append(link(['PDOK · Milieuhygiënisch bodemonderzoek (SAD)', sadSource]));
+        source.append(link(['PDOK · Milieuhygiënisch bodemonderzoek (SAD)', sadSource]), ' · ',
+            link(['Regeling bodemkwaliteit 2022 · klassengrenzen', assessmentSource]), ' · ',
+            link(['Regeling bodemkwaliteit 2022 · bodemtypecorrectie', correctionSource]), ' · ',
+            link(['Regionale nota bodembeheer', localProofSource]));
         section.append(source);
-        for (const item of bro.studies) {
+        const records = [...bro.studies, ...(bro.unread ?? [])];
+        if (records.length) {
+            section.append(make('h4', 'Gevonden onderzoeksrapporten'));
+            const container = make('div', '', 'transfer-zone-scroll');
+            container.append(resultTable(['Nr. / BRO-ID / rapport', 'Datum', 'Onderzoek', 'Ligging en bevinding'], records.map((item, index) => [
+                [String(index + 1), item.id, item.report].filter(Boolean).join(' · '), item.date, item.name,
+                item.rows ? [
+                    item.overlap ? 'Onderzoekscontour overlapt werkvak' : item.points.length ? 'Meetpunt binnen werkvak' : 'Ligging niet volledig bekend',
+                    item.classEvidence?.length ? distinct(item.classEvidence.map(result => result.label)).join(' / ') :
+                        item.concern ? 'Aandachtspunt in bronconclusie' : 'Zie bronrapport',
+                ].join(' · ') : 'Bronobject niet ingelezen',
+            ]), 'transfer-zone-table'));
+            section.append(container);
+        }
+        for (const item of records) {
+            const reference = make('p');
+            reference.append(link(['Open BRO-bronobject ' + item.id, sadObject(item.id)]));
+            section.append(reference);
+            if (!item.rows) continue;
             const detail = make('details', '', 'result-details');
             const title = [item.id, item.date, item.name].filter(Boolean).join(' · ');
             detail.append(make('summary', title), make('p', [
@@ -484,9 +546,6 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             ].filter(Boolean).join(' · ')));
             if (item.concern) detail.append(make('p', 'Mogelijke verhoging of vervolgonderzoek volgens de bronconclusie. Controleer waarop de passage betrekking heeft.', 'warning'));
             if (item.conclusion) detail.append(make('p', item.conclusion, 'broker-conclusion'));
-            const reference = make('p');
-            reference.append(link(['BRO-bronobject (XML)', sadObject(item.id)]));
-            detail.append(reference);
             section.append(detail);
         }
         if (rows.length) {
@@ -559,11 +618,16 @@ export function installTransfer({ element, make, map, areaData }, { cancelAreaPi
             if (!current()) return;
             const [sourceChecks, destinationChecks] = sourceData;
             let comparison = compareTransfer(source, destination, options);
-            if (comparison.status === 'match' && options.quality === 'map' && bro.studies.some(item => item.concern)) {
+            bro.assessment = assessBroStudies(bro, source, clip);
+            if (bro.assessment.higher) {
+                comparison = { ...comparison, quality: undefined, status: 'blocked', title: 'Partijkeuring nodig vóór toepassing',
+                    description: 'Bodemonderzoek in het herkomstvak wijst op een hogere klasse dan de ontgravingskaart. Laat de partij eerst keuren om de kwaliteit voor toepassing aan te tonen.' };
+            } else if (['match', 'conditions'].includes(comparison.status) && options.quality === 'map' &&
+                (bro.assessment.possible || bro.error || bro.truncated || bro.failures.length || bro.studies.some(item => item.concern))) {
                 comparison = { ...comparison, status: 'conditions', title: 'Onderzoeksgegevens bij de herkomst beoordelen',
-                    description: 'De kaartklassen passen bij elkaar. Controleer de BRO-onderzoeksconclusie voordat je de kaartklasse voor deze partij gebruikt.' };
+                    description: 'Controleer de beschikbare onderzoeksrapporten en de volledigheid van de bron voordat je de kaartklasse voor deze partij gebruikt.' };
             }
-            const conclusion = summary(comparison, options, sourceChecks, destinationChecks, bro);
+            const conclusion = summary(comparison, options, source, sourceChecks, destinationChecks, bro);
             conclusion.setAttribute('aria-live', 'polite');
             results.replaceChildren(conclusion, siteCard(source, 'source', options, comparison, sourceChecks, bro),
                 siteCard(destination, 'destination', options, comparison, destinationChecks));

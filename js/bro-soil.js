@@ -1,5 +1,6 @@
 import { areaSignals, containsPoint, geometryBounds } from './area.js?v=20';
 import { FeatureIndex } from './geo.js?v=9';
+import { readMetalScreen, readReportedClasses } from './bro-assessment.js?v=37';
 
 const endpoint = 'https://publiek.broservices.nl/sq/sad/v1/';
 const studyLimit = 16;
@@ -117,14 +118,24 @@ export function parseSoilStudy(xml, study, geometry, [from, to], codes) {
     if (!object || value(object, 'broId') !== study.id) throw new Error('Onverwacht BRO-object.');
     const components = new Map();
     const points = [];
+    const mapPoints = [];
     const rows = [];
+    const samples = [];
     const report = one(object, 'report');
     const info = {
         ...study,
+        name: study.name || value(object, 'name') || value(report, 'title'),
         report: value(report, 'number') || study.report,
+        date: study.date || value(report, 'date'),
+        footprint: study.footprint ?? readFootprint(one(object, 'standardizedLocation')) ?? readFootprint(one(object, 'geometry')),
         conclusion: value(object, 'investigationConclusion').slice(0, 1600),
     };
+    if (info.footprint && !info.overlap) {
+        const feature = { type: 'Feature', geometry: info.footprint, properties: {} };
+        info.overlap = areaSignals({ index: new FeatureIndex([feature]) }, geometry, globalThis.polygonClipping).length > 0;
+    }
     info.concern = signalPattern.test(info.conclusion);
+    info.reportedClasses = readReportedClasses(info.conclusion);
     function saveSample(sample, sampling) {
         const where = placement(sampling.map(component => component?.where ?? 'onbekend'));
         if (where === 'Buiten werkvak') return;
@@ -132,22 +143,33 @@ export function parseSoilStudy(xml, study, geometry, [from, to], codes) {
         if (Number.isFinite(upper) && Number.isFinite(lower) && upper <= lower && (upper >= to || lower <= from)) return;
         const depth = Number.isFinite(upper) && Number.isFinite(lower) && upper <= lower
             ? upper + '–' + lower + ' m-mv' : 'Onbekend';
+        const name = value(sample, 'name') || sampling.find(component => component?.name)?.name || 'Onbekend';
+        const pointNames = [...new Set(sampling.map(component => component?.point).filter(Boolean))].join(', ');
+        const analyses = [];
         for (const analysis of all(sample, 'Analysis')) {
             const id = value(analysis, 'parameter');
             const measured = one(analysis, 'analysisMeasurementValue');
-            if (!id || !measured?.textContent.trim()) continue;
+            if (!measured?.textContent.trim()) continue;
             const symbol = value(analysis, 'limitSymbol');
             const condition = value(analysis, 'condition');
+            const quantity = value(analysis, 'quantity');
+            const unit = measured.getAttribute('uom') ?? '';
+            const number = decimal(measured.textContent);
+            analyses.push({ id, quantity, condition, unit, number,
+                exact: (!symbol || symbol === 'EQ' || symbol === '=') && Number.isFinite(number) && number >= 0 });
+            const substance = id ? codes.parameter[id] ?? 'BRO-parameter ' + id
+                : quantity === 'korrelgrootteFractie' && condition === '2' && unit === '%' ? 'Lutum' : '';
+            if (!substance) continue;
             rows.push({
-                id: study.id, report: info.report, date: study.date, sample: value(sample, 'name') ||
-                    sampling.find(component => component?.name)?.name || 'Onbekend',
-                points: [...new Set(sampling.map(component => component?.point).filter(Boolean))].join(', '),
-                where, depth, substance: codes.parameter[id] ?? 'BRO-parameter ' + id,
+                id: study.id, report: info.report, date: info.date, sample: name,
+                points: pointNames, where, depth, substance,
                 mark: ({ LT: '<', LE: '≤', GT: '>', GE: '≥', EQ: '' })[symbol] ?? symbol,
-                value: measured.textContent.trim(), unit: measured.getAttribute('uom') ?? '',
+                value: measured.textContent.trim(), unit,
                 condition: codes.condition[condition] ?? condition,
             });
         }
+        samples.push({ name, pointNames, upper, lower, points: sampling.map(component => component?.xy).filter(Boolean),
+            located: where === 'Binnen werkvak', screen: readMetalScreen(analyses) });
     }
 
     for (const point of all(object, 'MeasurementPoint')) {
@@ -155,22 +177,26 @@ export function parseSoilStudy(xml, study, geometry, [from, to], codes) {
         const node = all(location, 'pos')[0];
         const xy = node ? positions(node)[0] : undefined;
         const where = xy ? containsPoint(geometry, xy) ? 'binnen' : 'buiten' : 'onbekend';
-        for (const sampling of all(point, 'SoilSampling')) {
+        const pointName = value(point, 'name');
+        const groundSamples = all(point, 'SoilSampling');
+        if (xy) {
+            mapPoints.push({ xy, name: pointName });
+            if (where === 'binnen' && groundSamples.length) points.push({ xy, name: pointName });
+        }
+        for (const sampling of groundSamples) {
             const name = value(sampling, 'name');
-            const pointName = value(point, 'name');
             const [beginDepth, endDepth] = interval(sampling, []);
-            const component = { name, point: pointName, where, beginDepth, endDepth };
+            const component = { name, point: pointName, xy, where, beginDepth, endDepth };
             const id = sampling.getAttributeNS(gml, 'id');
             if (id) components.set(id, component);
             if (all(sampling, 'Analysis').length) saveSample(sampling, [component]);
-            if (where === 'binnen' && !points.some(item => item.xy === xy)) points.push({ xy, name: pointName });
         }
     }
     for (const sample of all(object, 'MixedSampleAnalysis')) {
         const sampling = all(sample, 'soilSampling').map(ref => components.get(ref.getAttributeNS(xlink, 'href')?.slice(1)));
         saveSample(sample, sampling);
     }
-    return { ...info, points, rows };
+    return { ...info, points, mapPoints, rows, samples };
 }
 
 export async function searchSoil(geometry, interval, signal) {
@@ -190,7 +216,7 @@ export async function searchSoil(geometry, interval, signal) {
                 if (!areaSignals({ index: new FeatureIndex([feature]) }, geometry, globalThis.polygonClipping).length) continue;
             }
             candidates.push({ id, name: value(item, 'name'), report: value(item, 'reportNumber'), date: value(item, 'reportDate'),
-                quality: value(item, 'qualityRegime'), review: value(item, 'underReview'), overlap: Boolean(footprint) });
+                quality: value(item, 'qualityRegime'), review: value(item, 'underReview'), footprint, overlap: Boolean(footprint) });
         }
         const ordered = [...new Map(candidates.map(item => [item.id, item])).values()].sort((a, b) =>
             Number(b.overlap) - Number(a.overlap) || b.date.localeCompare(a.date));
@@ -218,7 +244,8 @@ export async function searchSoil(geometry, interval, signal) {
         await Promise.all(Array.from({ length: Math.min(4, selected.length) }, worker));
         const relevant = studies.filter(item => item.overlap || item.rows.length || item.points.length)
             .sort((a, b) => b.date.localeCompare(a.date));
-        return { count, studies: relevant, failures, truncated: count > studyLimit || all(root, 'SAD_C').length >= 2000 };
+        const unread = ordered.filter((item, index) => index >= studyLimit || failures.includes(item.id));
+        return { count, studies: relevant, failures, unread, truncated: count > studyLimit || all(root, 'SAD_C').length >= 2000 };
     } catch (error) {
         if (!signal.aborted) console.warn(error);
         return { error: true, count: 0, studies: [], failures: [] };

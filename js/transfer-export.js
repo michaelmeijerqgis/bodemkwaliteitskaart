@@ -1,6 +1,6 @@
-import { buildTransferMaps } from './report-maps.js?v=36.1';
-import { makePdf, makeWord, makeExcel } from './transfer-files.js?v=36';
-import { labHeaders, labValues } from './bro-soil.js?v=36';
+import { buildTransferMaps } from './report-maps.js?v=37';
+import { makePdf, makeWord, makeExcel } from './transfer-files.js?v=37';
+import { labHeaders, labValues } from './bro-soil.js?v=37';
 
 const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam' });
 
@@ -24,24 +24,47 @@ export function buildTransferDocument(make, report, makeBasemap, type, appendix)
     const technical = type === 'technical';
     const date = make('p', 'Raadpleegdatum ' + dateFormat.format(new Date()));
     const project = report.project ? make('p', report.project, 'transfer-report-project') : undefined;
+    const { overview, research, setups } = buildTransferMaps(make, report, makeBasemap);
     const conclusion = report.results.querySelector('.transfer-summary');
+    const source = report.results.querySelector('[data-role="source"]');
+    const destination = report.results.querySelector('[data-role="destination"]');
+    const bro = source.querySelector('[data-report-part="bro"]');
     for (const panel of report.results.querySelectorAll('[data-report-part="lab-preview"]')) panel.remove();
     if (!technical) {
         for (const node of report.results.querySelectorAll('.signal-records, [data-report-part="bro"] details')) node.remove();
     }
+    for (const group of [conclusion, source, destination, bro]) group.firstElementChild?.remove();
+    bro.remove();
+    const reportList = bro.querySelector('.transfer-zone-scroll:last-of-type');
+    const plotted = research ?? (report.bro.studies.length || report.bro.unread?.length
+        ? make('p', 'Voor deze onderzoeken is geen bruikbare kaartgeometrie beschikbaar.') : undefined);
+    if (plotted && reportList) reportList.after(plotted);
+    else if (plotted) bro.append(plotted);
+    for (const group of [source, destination]) {
+        group.prepend(make('h4', group.dataset.role === 'source' ? 'Herkomstlocatie' : 'Toepassingslocatie'));
+    }
+    function chapter(title, content, newPage = false) {
+        const section = make('section', '', 'transfer-report-chapter');
+        const heading = make('h2', title);
+        heading.dataset.chapter = newPage ? 'page' : 'first';
+        section.append(heading, ...content);
+        if (newPage) section.classList.add('transfer-new-page');
+        return section;
+    }
+    const title = make('h2', technical ? 'Technisch grondverzetrapport' : 'Beknopt grondverzetrapport', 'transfer-report-title');
+    const nodes = [title, project, date, chapter('1. Samenvatting', [conclusion, overview]),
+        chapter('2. Herkomst en ontgraven', [source], true),
+        chapter('3. BRO-bodemonderzoek', [bro]),
+        chapter('4. Toepassing en voorwaarden', [destination])].filter(Boolean);
     if (technical && appendix && report.rows.length) {
-        const section = make('section', '', 'transfer-follow-up');
-        section.append(make('h3', 'Bijlage · BRO-grondanalyses'));
         const headers = ['BRO-ID / monster', 'Ligging / diepte', 'Stof', 'Waarde', 'Hoedanigheid'];
-        section.append(tableNode(make, headers, report.rows.map(row => [
+        const table = tableNode(make, headers, report.rows.map(row => [
             [row.id, row.sample, row.points].filter(Boolean).join(' · '), row.where + ' · ' + row.depth,
             row.substance, row.mark + row.value + ' ' + row.unit, row.condition,
-        ])));
-        report.results.append(section);
+        ]));
+        nodes.push(chapter('Bijlage. BRO-grondanalyses', [table], true));
     }
-    const { overview, setups } = buildTransferMaps(make, report, makeBasemap);
-    const title = make('h2', technical ? 'Technisch grondverzetrapport' : 'Beknopt grondverzetrapport');
-    return { date, setups, nodes: [title, project, date, overview, conclusion, report.results].filter(Boolean) };
+    return { date, setups, nodes };
 }
 
 function snapshot(frame, tileLoaded) {
@@ -60,6 +83,21 @@ function snapshot(frame, tileLoaded) {
         for (const layer of frame.querySelectorAll(selector)) {
             const box = layer.getBoundingClientRect();
             if (box.width && box.height) context.drawImage(layer, box.x - rect.x, box.y - rect.y, box.width, box.height);
+        }
+        for (const label of frame.querySelectorAll('.transfer-research-number')) {
+            const box = label.getBoundingClientRect();
+            if (!box.width || !box.height) continue;
+            const left = box.x - rect.x, top = box.y - rect.y;
+            context.fillStyle = '#fff';
+            context.strokeStyle = '#803b0d';
+            context.lineWidth = 1;
+            context.fillRect(left, top, box.width, box.height);
+            context.strokeRect(left, top, box.width, box.height);
+            context.font = 'bold 12px sans-serif';
+            context.fillStyle = '#582c0f';
+            context.textAlign = 'center';
+            context.fillText(label.textContent, left + box.width / 2, top + box.height / 2 + 4);
+            context.textAlign = 'start';
         }
         const scale = frame.querySelector('.leaflet-control-scale-line');
         if (scale) {
@@ -101,6 +139,8 @@ function documentBlocks(container, images) {
         case 'FIGURE': {
             const image = images.get(node.querySelector('.transfer-report-map'));
             const text = [...node.querySelectorAll('.area-report-legend li')].map(entry => entry.textContent.trim());
+            const note = node.querySelector('.area-report-note');
+            if (note) text.push(note.textContent.trim());
             if (image?.attribution) text.push(image.attribution);
             if (image && !image.tileLoaded) text.push('Grijze topografie niet beschikbaar.');
             if (image) blocks.push({ type: 'image', title: node.querySelector('figcaption').textContent, legend: text.join(' · '), ...image });
@@ -110,10 +150,12 @@ function documentBlocks(container, images) {
             if (node.tHead?.rows.length) blocks.push({ type: 'table',
                 headers: Array.from(node.tHead.rows[0].cells, cell => cell.textContent),
                 rows: Array.from(node.tBodies[0]?.rows ?? [], row => Array.from(row.cells, cell => cell.textContent)),
+                summary: node.classList.contains('transfer-summary-table'),
             });
             return;
         case 'H2': case 'H3': case 'H4': case 'SUMMARY':
-            if (text) blocks.push({ type: 'heading', text, level: node.tagName === 'SUMMARY' ? 4 : Number(node.tagName[1]) });
+            if (text) blocks.push({ type: 'heading', text, level: node.tagName === 'SUMMARY' ? 4 : Number(node.tagName[1]),
+                chapter: node.dataset.chapter, title: node.classList.contains('transfer-report-title') });
             return;
         case 'DL':
             for (const key of node.querySelectorAll(':scope > dt')) {
@@ -122,8 +164,10 @@ function documentBlocks(container, images) {
             }
             return;
         case 'P': {
-            const links = [...node.querySelectorAll('a[href]')].map(anchor => anchor.href);
-            if (text) blocks.push({ type: 'text', text, bold: node.classList.contains('selected-layer-name'), links });
+            const links = [...node.querySelectorAll('a[href]')].map(anchor => ({ url: anchor.href, label: anchor.textContent.trim() }));
+            const plain = [...node.childNodes].filter(child => child.nodeName !== 'A').map(child => child.textContent).join('').trim();
+            if (text) blocks.push({ type: 'text', text: links.length && !plain.replace(/^[\s·|,]+$/, '') ? '' : text,
+                bold: node.classList.contains('selected-layer-name'), links });
             return;
         }
         default:
@@ -131,7 +175,7 @@ function documentBlocks(container, images) {
                 for (const child of node.children) {
                     if (child.tagName === 'STRONG' || child.tagName === 'A') {
                         blocks.push({ type: 'text', text: child.textContent,
-                            bold: child.tagName === 'STRONG', links: child.href ? [child.href] : [] });
+                            bold: child.tagName === 'STRONG', links: child.href ? [{ url: child.href, label: child.textContent }] : [] });
                     } else visit(child);
                 }
             } else if (text) blocks.push({ type: 'text', text });
@@ -152,16 +196,23 @@ function viewBlocks(make, target, blocks) {
             figure.append(make('figcaption', item.title), image, make('p', item.legend, 'report-legend'));
             target.append(figure);
         } else if (item.type === 'heading') {
-            target.append(make(item.level <= 2 ? 'h3' : 'h4', item.text));
-        } else if (item.type === 'table') target.append(tableNode(make, item.headers, item.rows));
+            const title = make(item.level <= 2 ? 'h3' : 'h4', item.text,
+                item.chapter ? 'transfer-preview-chapter' : item.title ? 'transfer-report-title' : '');
+            target.append(title);
+        } else if (item.type === 'table') {
+            const table = tableNode(make, item.headers, item.rows);
+            if (item.summary) table.classList.add('transfer-summary-table');
+            target.append(table);
+        }
         else {
             const paragraph = make('p', item.text, item.bold ? 'selected-layer-name' : '');
-            for (const url of item.links ?? []) {
-                const anchor = make('a', 'Open bron');
+            for (const { url, label } of item.links ?? []) {
+                const anchor = make('a', label);
                 anchor.href = url;
                 anchor.target = '_blank';
                 anchor.rel = 'noopener';
-                paragraph.append(' ', anchor);
+                if (paragraph.textContent) paragraph.append(' · ');
+                paragraph.append(anchor);
             }
             target.append(paragraph);
         }
@@ -258,9 +309,7 @@ export function installTransferExport({ element, make, makeBasemap, tools, print
                 download(makeWord(blocks), fileName(report, type, 'docx'));
             } else {
                 const filename = fileName(report, type, 'pdf');
-                const pdfBlocks = blocks.map(item => item.links?.length
-                    ? { ...item, text: item.text + ' · ' + item.links.join(' · ') } : item);
-                const blob = makePdf(pdfBlocks);
+                const blob = makePdf(blocks);
                 if (format === 'pdf') download(blob, filename);
                 else if (dialog.open) {
                     viewBlocks(make, preview, blocks);

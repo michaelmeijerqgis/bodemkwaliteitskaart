@@ -1,5 +1,5 @@
 import { earlierClass } from './policy.js?v=13';
-import { transferRoles } from './transfer.js?v=36.1';
+import { transferRoles } from './transfer.js?v=37';
 
 const boundary = '#722580';
 const parcelAttribution = 'Perceelgrenzen © Kadaster / PDOK (CC BY 4.0)';
@@ -187,7 +187,7 @@ export async function waitForBackdrop(map, backdrop) {
 
 export function buildTransferMaps(make, report, makeBasemap) {
     const setups = [];
-    function addMap(title, sites, signals) {
+    function addMap(title, sites, signals, researchNumbers = []) {
         const card = make('figure', '', 'transfer-report-figure');
         card.append(make('figcaption', title));
         const frame = make('div', '', 'transfer-report-map');
@@ -207,20 +207,26 @@ export function buildTransferMaps(make, report, makeBasemap) {
         setups.push({
             frame,
             draw(map) {
+                const context = [];
                 for (const { source, hits } of signals) {
                     const { color, dashArray } = source;
-                    L.geoJSON(hits, {
+                    context.push(L.geoJSON(hits, {
                         interactive: false,
                         style: { color, dashArray, weight: 2, fillOpacity: 0.18 },
                         pointToLayer: (_, latlng) => L.circleMarker(latlng, {
                             color: '#fff', weight: 1, fillColor: color, fillOpacity: 1, radius: 5,
                         }),
-                    }).addTo(map);
+                    }).addTo(map));
                 }
                 const outlines = sites.map(([role, { geometry }]) => L.geoJSON(geometry, {
                     interactive: false, style: { color: transferRoles[role].color, weight: 3, fillOpacity: 0.07 },
                 }).addTo(map));
-                map.fitBounds(L.featureGroup(outlines).getBounds(), { padding: [22, 22], maxZoom: 19, animate: false });
+                map.fitBounds(L.featureGroup(researchNumbers.length ? [...outlines, ...context] : outlines).getBounds(),
+                    { padding: [22, 22], maxZoom: 19, animate: false });
+                for (const { number, center } of researchNumbers) {
+                    L.tooltip({ permanent: true, direction: 'top', offset: [0, -4], opacity: 1,
+                        className: 'transfer-research-number' }).setLatLng(center).setContent(String(number)).addTo(map);
+                }
                 if (sites.some(([, site]) => site.parcelLabel)) map.attributionControl.addAttribution(parcelAttribution);
                 L.control.scale({ imperial: false }).addTo(map);
                 return waitForBackdrop(map, makeBasemap('grijs', { crossOrigin: true }));
@@ -234,15 +240,29 @@ export function buildTransferMaps(make, report, makeBasemap) {
     for (const [role, site] of sites) {
         const details = report.results.querySelector('[data-role="' + role + '"]');
         const signals = role === 'source' ? site.checks[0].filter(item => item?.hits?.length) : [];
-        if (role === 'source') {
-            const points = (report.bro?.studies ?? []).flatMap(study => study.points);
-            const hits = [...new Map(points.map(({ xy }) => [xy.join(','), xy])).values()].map(coordinates => ({
-                type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates },
-            }));
-            if (hits.length) signals.push({ hits, source: { label: 'BRO-boorpunten met grondmonsters', type: 'point', color: '#563290' } });
-        }
         const map = addMap('Kaart ' + transferRoles[role].label.toLowerCase(), [[role, site]], signals);
-        details.querySelector('h3').after(map);
+        const table = details.querySelector('.transfer-zone-scroll');
+        (table ?? details.querySelector('h3')).after(map);
     }
-    return { overview, setups };
+    const studies = report.bro?.studies ?? [];
+    const records = [...studies, ...(report.bro?.unread ?? [])];
+    const footprints = records.map(study => study.footprint).filter(Boolean);
+    const points = [...new Map(studies.flatMap(study => study.mapPoints ?? study.points ?? [])
+        .map(({ xy }) => [xy.join(','), xy])).values()];
+    const hits = geometries => geometries.map(geometry => ({ type: 'Feature', properties: {}, geometry }));
+    const researchLayers = [];
+    if (footprints.length) researchLayers.push({ hits: hits(footprints),
+        source: { label: 'Onderzoekscontouren (BRO)', type: 'dashed', dashArray: '5 3', color: '#be5100' } });
+    if (points.length) researchLayers.push({ hits: hits(points.map(coordinates => ({ type: 'Point', coordinates }))),
+        source: { label: 'Meetpunten (BRO)', type: 'point', color: '#154eaa' } });
+    const researchNumbers = records.flatMap((item, index) => {
+        const [point] = item.mapPoints ?? item.points ?? [];
+        const center = item.footprint ? L.geoJSON(item.footprint).getBounds().getCenter()
+            : point ? L.latLng(point.xy[1], point.xy[0]) : undefined;
+        return center ? [{ number: index + 1, center }] : [];
+    });
+    const research = researchLayers.length ? addMap('Ligging van de BRO-bodemonderzoeken bij de herkomst',
+        [['source', report.sites.source]], researchLayers, researchNumbers) : undefined;
+    if (researchNumbers.length) research.append(make('p', 'De kaartnummers verwijzen naar de rapportenlijst.', 'area-report-note'));
+    return { overview, research, setups };
 }
